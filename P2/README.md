@@ -40,17 +40,17 @@ Está diseñada para ser **100 % reutilizable** tanto en el reto del **Termostat
 
 ### Inicialización
 
-El cliente resuelve automáticamente las credenciales siguiendo este orden de prioridad:
-1. Variables de entorno del sistema (`System.getenv`).
-2. Archivo local `.env` (busca automáticamente en `./.env`, `Termostato/.env` o `../.env`).
+El cliente lee **únicamente** la configuración desde el archivo `.env` local (buscando automáticamente en `./.env`, `Termostato/.env` o `../.env`).
+
+Si falta el archivo `.env` o alguna de las claves (`DBA_LAB_URL`, `DBA_TOKEN`), lanzará una excepción clara avisando al desarrollador.
 
 ```java
 import com.mycompany.termostato.DBALabClient;
 
-// Constructor por defecto: carga automáticamente la URL y el token
+// Constructor estándar: carga automáticamente desde el archivo .env
 DBALabClient cliente = new DBALabClient();
 
-// Constructor explícito (útil para pruebas o mocks):
+// Constructor explícito (útil para pruebas puntuales o mocks):
 // DBALabClient cliente = new DBALabClient("http://orca.ugr.es:8080", "mi_token");
 ```
 

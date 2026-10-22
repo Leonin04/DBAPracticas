@@ -43,7 +43,6 @@ public class DBALabClient {
     }
 
     private static String obtenerConfiguracion(String clave) {
-
         File envFile = new File(".env");
         if (!envFile.exists()) {
             envFile = new File("Termostato/.env"); // Por si se ejecuta desde P2
@@ -52,22 +51,25 @@ public class DBALabClient {
             envFile = new File("../.env"); // Por si se ejecuta desde la subcarpeta Termostato
         }
 
-        if (envFile.exists()) {
-            try (FileInputStream in = new FileInputStream(envFile)) {
-                Properties props = new Properties();
-                props.load(in);
-                String val = props.getProperty(clave);
-                if (val != null) {
-                    val = val.trim();
-                    if ((val.startsWith("\"") && val.endsWith("\"")) || (val.startsWith("'") && val.endsWith("'"))) {
-                        val = val.substring(1, val.length() - 1);
-                    }
-                }
-                return val;
-            } catch (IOException ignored) {
-            }
+        if (!envFile.exists()) {
+            throw new IllegalStateException("No se ha encontrado el archivo .env. Asegúrate de crearlo en la carpeta P2 a partir de .env.example.");
         }
-        return null;
+
+        try (FileInputStream in = new FileInputStream(envFile)) {
+            Properties props = new Properties();
+            props.load(in);
+            String val = props.getProperty(clave);
+            if (val == null || val.isBlank()) {
+                throw new IllegalStateException("La propiedad '" + clave + "' no está definida o está vacía en el archivo .env.");
+            }
+            val = val.trim();
+            if ((val.startsWith("\"") && val.endsWith("\"")) || (val.startsWith("'") && val.endsWith("'"))) {
+                val = val.substring(1, val.length() - 1);
+            }
+            return val;
+        } catch (IOException e) {
+            throw new RuntimeException("Error al leer el archivo .env: " + envFile.getAbsolutePath(), e);
+        }
     }
 
     private HttpRequest crearPeticionGet(String endpoint) {
