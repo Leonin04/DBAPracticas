@@ -1,0 +1,14 @@
+# Ficheros de entorno y credenciales personales
+.env
+*.env
+
+# Maven y compilación
+target/
+**/target/
+
+# IDEs
+.idea/
+*.iml
+nbproject/private/
+nbactions.xml
+.vscode/
