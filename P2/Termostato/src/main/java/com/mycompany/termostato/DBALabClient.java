@@ -109,4 +109,36 @@ public class DBALabClient {
         }
     }
 
+    public String iniciarRun(long challengeId) {
+        String json =  "{\"challengeId\":" + challengeId + "}";
+        HttpRequest peticion = crearPeticionPost("/runs",json);
+        HttpResponse<String> respuesta = enviarPeticion(peticion);
+        if (respuesta.statusCode() == 200 || respuesta.statusCode() == 201) {
+            return respuesta.body();
+        } else {
+            throw new RuntimeException("Error al iniciar Run (HTTP " + respuesta.statusCode() + "): " + respuesta.body());
+        }
+    }
+    
+    public String consultarSensor (String runId, String sensorId){
+        HttpRequest peticion = crearPeticionPost("/runs/" + runId + "/perceptions/" + sensorId, null);
+        HttpResponse<String> respuesta = enviarPeticion(peticion);
+        if (respuesta.statusCode() == 200 || respuesta.statusCode() == 201) {
+            return respuesta.body();
+        } else {
+            throw new RuntimeException("Error al consultar sensor (HTTP " + respuesta.statusCode() + "): " + respuesta.body());
+        }
+    }
+    
+    public String ejecutarAccion (String runId, String actionCode){
+        String json =  "{\"actionCode\":\"" + actionCode + "\"}";
+        HttpRequest peticion = crearPeticionPost("/runs/" + runId + "/actions", json);
+        HttpResponse<String> respuesta = enviarPeticion(peticion);
+        if (respuesta.statusCode() == 200 || respuesta.statusCode() == 201) {
+            return respuesta.body();
+        } else {
+            throw new RuntimeException("Error al ejecutar accion (HTTP " + respuesta.statusCode() + "): " + respuesta.body());
+        }
+    }
+
 }
