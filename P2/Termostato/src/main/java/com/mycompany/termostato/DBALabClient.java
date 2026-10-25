@@ -140,5 +140,35 @@ public class DBALabClient {
             throw new RuntimeException("Error al ejecutar accion (HTTP " + respuesta.statusCode() + "): " + respuesta.body());
         }
     }
+    
+    public String consultarEstadoRun(String runId){
+        HttpRequest peticion = crearPeticionGet("/runs/" + runId);
+        HttpResponse<String> respuesta = enviarPeticion(peticion);
+        if (respuesta.statusCode() == 200 || respuesta.statusCode() == 201) {
+            return respuesta.body();
+        } else {
+            throw new RuntimeException("Error al comprobar estado de la run (HTTP " + respuesta.statusCode() + "): " + respuesta.body());
+        }
+    }
+    
+    public String cerrarRun(String runId){
+         HttpRequest peticion = crearPeticionPost("/runs/" + runId + "/close",null);
+        HttpResponse<String> respuesta = enviarPeticion(peticion);
+        if (respuesta.statusCode() == 200 || respuesta.statusCode() == 201) {
+            return respuesta.body();
+        } else {
+            throw new RuntimeException("Error al cerrar run (HTTP " + respuesta.statusCode() + "): " + respuesta.body());
+        }
+    }
+    
+    public String consultarUltimaAccion(String runId){
+         HttpRequest peticion = crearPeticionGet("/runs/" + runId + "/actions/last");
+        HttpResponse<String> respuesta = enviarPeticion(peticion);
+        if (respuesta.statusCode() == 200 || respuesta.statusCode() == 201) {
+            return respuesta.body();
+        } else {
+            throw new RuntimeException("Error al comprobar ultima accion en la run (HTTP " + respuesta.statusCode() + "): " + respuesta.body());
+        }
+    }
 
 }
