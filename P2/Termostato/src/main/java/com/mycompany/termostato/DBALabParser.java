@@ -5,16 +5,17 @@ import java.util.ArrayList;
 import com.google.gson.*;
 
 public class DBALabParser {
-    
-    // LOS RECORD SON CLASES INMUTABLES PARA GUARDAR DATOS QUE YA DAN FUNCIONES POR DEFECTO COMO TOSTRING.
 
+    // LOS RECORD SON CLASES INMUTABLES PARA GUARDAR DATOS QUE YA DAN FUNCIONES POR DEFECTO COMO TOSTRING.
     public record LimitesTermostato(double lower, double upper) {
+
         public boolean esSegura(double temperatura) {
             return temperatura >= lower && temperatura <= upper;
         }
     }
 
     public record ControlRun(String runId, String status, String reasonCode) {
+
         public boolean isActivo() {
             return "ACTIVE".equalsIgnoreCase(status);
         }
@@ -31,6 +32,7 @@ public class DBALabParser {
     public record RetoInfo(long id, String environmentType, List<String> sensorCodes, List<String> actionCodes) {}
 
     public record AccionResultado(String actionStatus, String reasonCode, ControlRun control) {
+
         public boolean isAplicada() {
             return "APPLIED".equalsIgnoreCase(actionStatus);
         }
@@ -41,8 +43,8 @@ public class DBALabParser {
      */
     public List<RetoInfo> parsearRetos(String json) {
         JsonElement raiz = JsonParser.parseString(json);
-        JsonArray retos = raiz.isJsonArray() ? raiz.getAsJsonArray()
-                : raiz.getAsJsonObject().getAsJsonArray("challenges");
+        JsonArray retos = raiz.isJsonArray() ? raiz.getAsJsonArray() //La libreria esta trabaja con dos tipos de raiz, en el primer caso, la raiz ya es la lista en forma de array,
+                : raiz.getAsJsonObject().getAsJsonArray("challenges"); //en el segundo caso, devuelve un map, del que vamos a obtener challenges, que es lo interesante 
         List<RetoInfo> resultado = new ArrayList<>();
         for (JsonElement elemento : retos) {
             JsonObject reto = elemento.getAsJsonObject();
@@ -55,17 +57,23 @@ public class DBALabParser {
     }
 
     /**
-     * Busca y devuelve el ID del primer reto disponible que coincida con el tipo indicado (ej. "THERMOSTAT" o "GRID_2D").
+     * Busca y devuelve el ID del primer reto disponible que coincida con el
+     * tipo indicado (ej. "THERMOSTAT" o "GRID_2D").
      */
     public long buscarIdRetoPorTipo(String json, String tipoEntorno) {
-        return parsearRetos(json).stream()
-                .filter(reto -> tipoEntorno.equalsIgnoreCase(reto.environmentType()))
-                .findFirst().orElseThrow(() -> new IllegalArgumentException(
-                        "No hay retos disponibles de tipo " + tipoEntorno)).id();
+        List<RetoInfo> retos = parsearRetos(json);
+
+        for (RetoInfo reto : retos) {
+            if (tipoEntorno.equalsIgnoreCase(reto.environmentType())) {
+                return reto.id();
+            }
+        }
+        throw new IllegalArgumentException("No hay retos disponibles de tipo " + tipoEntorno);
     }
 
     /**
-     * Extrae el objeto común 'control' presente en casi todas las respuestas del servidor.
+     * Extrae el objeto común 'control' presente en casi todas las respuestas
+     * del servidor.
      */
     public ControlRun parsearControl(String json) {
         JsonObject control = objeto(json).getAsJsonObject("control");
@@ -74,16 +82,18 @@ public class DBALabParser {
     }
 
     /**
-     * Extrae la temperatura actual en grados Celsius de la percepción 'thermostat.temperature'.
-     * JSON de ejemplo: {"sensorId":"thermostat.temperature","value":{"celsius":21.4},"control":{...}}
+     * Extrae la temperatura actual en grados Celsius de la percepción
+     * 'thermostat.temperature'. JSON de ejemplo:
+     * {"sensorId":"thermostat.temperature","value":{"celsius":21.4},"control":{...}}
      */
     public double parsearTemperatura(String json) {
         return objeto(json).getAsJsonObject("value").get("celsius").getAsDouble();
     }
 
     /**
-     * Extrae los límites permitidos [lower, upper] de la percepción 'thermostat.limits'.
-     * JSON de ejemplo: {"sensorId":"thermostat.limits","value":{"lower":15.0,"upper":25.0},"control":{...}}
+     * Extrae los límites permitidos [lower, upper] de la percepción
+     * 'thermostat.limits'. JSON de ejemplo:
+     * {"sensorId":"thermostat.limits","value":{"lower":15.0,"upper":25.0},"control":{...}}
      */
     public LimitesTermostato parsearLimites(String json) {
         JsonObject valor = objeto(json).getAsJsonObject("value");
@@ -92,22 +102,25 @@ public class DBALabParser {
     }
 
     /**
-     * Extrae la temperatura orientativa (target) de la percepción 'thermostat.target'.
-     * JSON de ejemplo: {"sensorId":"thermostat.target","value":{"celsius":20.0},"control":{...}}
+     * Extrae la temperatura orientativa (target) de la percepción
+     * 'thermostat.target'. JSON de ejemplo:
+     * {"sensorId":"thermostat.target","value":{"celsius":20.0},"control":{...}}
      */
     public double parsearTarget(String json) {
         return parsearTemperatura(json);
     }
 
     /**
-     * Extrae el resultado de la acción enviada mediante POST /runs/{runId}/actions.
-     * JSON de ejemplo: {"actionStatus":"APPLIED","reasonCode":"NONE","control":{...}}
+     * Extrae el resultado de la acción enviada mediante POST
+     * /runs/{runId}/actions. JSON de ejemplo:
+     * {"actionStatus":"APPLIED","reasonCode":"NONE","control":{...}}
      */
     public AccionResultado parsearResultadoAccion(String json) {
         JsonObject resultado = objeto(json);
         return new AccionResultado(resultado.get("actionStatus").getAsString(),
                 textoOpcional(resultado, "reasonCode"), parsearControl(json));
     }
+
     private static JsonObject objeto(String json) {
         return JsonParser.parseString(json).getAsJsonObject();
     }
