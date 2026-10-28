@@ -73,11 +73,11 @@ public class DBALabClient {
     }
 
     private HttpRequest crearPeticionGet(String endpoint) {
-        return HttpRequest.newBuilder(URI.create(this.url + endpoint)).header("Authorization", "Bearer " + this.token).GET().build();
+        return HttpRequest.newBuilder(URI.create(this.url + endpoint)).timeout(Duration.ofSeconds(20)).header("Authorization", "Bearer " + this.token).GET().build();
     }
 
     private HttpRequest crearPeticionPost(String endpoint, String jsonBody) {
-        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(this.url + endpoint)).header("Authorization", "Bearer " + this.token);
+        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(this.url + endpoint)).timeout(Duration.ofSeconds(20)).header("Authorization", "Bearer " + this.token);
         if (jsonBody != null && !jsonBody.isBlank()) {
             builder.header("Content-Type", "application/json");
             builder.POST(HttpRequest.BodyPublishers.ofString(jsonBody));

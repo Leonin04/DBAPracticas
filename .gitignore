@@ -12,3 +12,9 @@ target/
 nbproject/private/
 nbactions.xml
 .vscode/
+
+# Asistentes de programación
+.codex/
+.claude/
+AGENTS.md
+CLAUDE.md

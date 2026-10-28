@@ -86,11 +86,16 @@ public class Termostato {
 
 ---
 
-## 5. Próximos métodos en desarrollo (Ciclo de Vida)
+## 5. Ejecutar el agente del termostato
 
-La clase se irá ampliando para cubrir el ciclo completo de interacción:
-* `iniciarRun(long challengeId)`: `POST /api/v1/runs` con `{"challengeId": ...}` para comenzar una ejecución.
-* `consultarSensor(String runId, String sensorId)`: `POST /api/v1/runs/{runId}/perceptions/{sensorId}` para leer temperatura, límites, bumpers o posición.
-* `ejecutarAccion(String runId, String actionCode)`: `POST /api/v1/runs/{runId}/actions` para aplicar una acción física (`thermostat.refrigeration.on|off`, movimientos, etc.).
-* `consultarEstado(String runId)`: `GET /api/v1/runs/{runId}` para verificar `runStatus` (`ACTIVE`, `SUCCEEDED`, `FAILED`, etc.).
-* `cerrarRun(String runId)`: `POST /api/v1/runs/{runId}/close` para abandono explícito en caso de interrupción.
+Desde `P2/Termostato`, con JDK 21 y Maven instalados:
+
+```sh
+mvn compile exec:java
+```
+
+El proyecto utiliza Gson para interpretar JSON y el `jade/lib/jade.jar` incluido en el repositorio. El main crea un contenedor JADE y arranca `AgenteTermostato`, que elige el primer reto THERMOSTAT compatible descubierto en el servidor.
+
+Los límites y la temperatura orientativa se leen una sola vez. Cada paso lee la temperatura, enciende la refrigeración por encima de la orientativa y la apaga en caso contrario. En el 20 % próximo a cada extremo prioriza alejarse de ese límite. El estado oficial se comprueba tras cada interacción y el agente termina con `doDelete()` al recibir un resultado terminal.
+
+Cada petición tiene un máximo de 20 segundos. Ante un error el agente se detiene sin repetir POST; si conoce el runId, consulta el estado y la última acción. Un run que siga activo requiere revisión y cierre expreso con `cerrarRun(runId)` si se quiere abandonar. Esta política no garantiza superar cualquier perturbación: el resultado válido es el comunicado por DBA Lab.

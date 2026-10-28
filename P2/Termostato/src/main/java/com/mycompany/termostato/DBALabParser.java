@@ -1,6 +1,8 @@
 package com.mycompany.termostato;
 
 import java.util.List;
+import java.util.ArrayList;
+import com.google.gson.*;
 
 public class DBALabParser {
     
@@ -38,24 +40,37 @@ public class DBALabParser {
      * Parsea la lista de retos disponibles devuelta por GET /challenges
      */
     public List<RetoInfo> parsearRetos(String json) {
-        // TODO: Integrante 2 - Parsear el array de retos devuelto por /challenges
-        throw new UnsupportedOperationException("Pendiente de implementar por Integrante 2");
+        JsonElement raiz = JsonParser.parseString(json);
+        JsonArray retos = raiz.isJsonArray() ? raiz.getAsJsonArray()
+                : raiz.getAsJsonObject().getAsJsonArray("challenges");
+        List<RetoInfo> resultado = new ArrayList<>();
+        for (JsonElement elemento : retos) {
+            JsonObject reto = elemento.getAsJsonObject();
+            resultado.add(new RetoInfo(reto.get("id").getAsLong(),
+                    reto.get("environmentType").getAsString(),
+                    codigos(reto.getAsJsonArray("sensorCodes")),
+                    codigos(reto.getAsJsonArray("actionCodes"))));
+        }
+        return List.copyOf(resultado);
     }
 
     /**
      * Busca y devuelve el ID del primer reto disponible que coincida con el tipo indicado (ej. "THERMOSTAT" o "GRID_2D").
      */
     public long buscarIdRetoPorTipo(String json, String tipoEntorno) {
-        // TODO: Integrante 2 - Buscar el reto cuyo environmentType coincida y devolver su id
-        throw new UnsupportedOperationException("Pendiente de implementar por Integrante 2");
+        return parsearRetos(json).stream()
+                .filter(reto -> tipoEntorno.equalsIgnoreCase(reto.environmentType()))
+                .findFirst().orElseThrow(() -> new IllegalArgumentException(
+                        "No hay retos disponibles de tipo " + tipoEntorno)).id();
     }
 
     /**
      * Extrae el objeto común 'control' presente en casi todas las respuestas del servidor.
      */
     public ControlRun parsearControl(String json) {
-        // TODO: Integrante 2 - Extraer los campos control.runId, control.runStatus y control.reasonCode
-        throw new UnsupportedOperationException("Pendiente de implementar por Integrante 2");
+        JsonObject control = objeto(json).getAsJsonObject("control");
+        return new ControlRun(control.get("runId").getAsString(),
+                control.get("runStatus").getAsString(), textoOpcional(control, "reasonCode"));
     }
 
     /**
@@ -63,8 +78,7 @@ public class DBALabParser {
      * JSON de ejemplo: {"sensorId":"thermostat.temperature","value":{"celsius":21.4},"control":{...}}
      */
     public double parsearTemperatura(String json) {
-        // TODO: Integrante 2 - Extraer value.celsius
-        throw new UnsupportedOperationException("Pendiente de implementar por Integrante 2");
+        return objeto(json).getAsJsonObject("value").get("celsius").getAsDouble();
     }
 
     /**
@@ -72,8 +86,9 @@ public class DBALabParser {
      * JSON de ejemplo: {"sensorId":"thermostat.limits","value":{"lower":15.0,"upper":25.0},"control":{...}}
      */
     public LimitesTermostato parsearLimites(String json) {
-        // TODO: Integrante 2 - Extraer value.lower y value.upper
-        throw new UnsupportedOperationException("Pendiente de implementar por Integrante 2");
+        JsonObject valor = objeto(json).getAsJsonObject("value");
+        return new LimitesTermostato(valor.get("lower").getAsDouble(),
+                valor.get("upper").getAsDouble());
     }
 
     /**
@@ -81,8 +96,7 @@ public class DBALabParser {
      * JSON de ejemplo: {"sensorId":"thermostat.target","value":{"celsius":20.0},"control":{...}}
      */
     public double parsearTarget(String json) {
-        // TODO: Integrante 2 - Extraer value.celsius
-        throw new UnsupportedOperationException("Pendiente de implementar por Integrante 2");
+        return parsearTemperatura(json);
     }
 
     /**
@@ -90,7 +104,24 @@ public class DBALabParser {
      * JSON de ejemplo: {"actionStatus":"APPLIED","reasonCode":"NONE","control":{...}}
      */
     public AccionResultado parsearResultadoAccion(String json) {
-        // TODO: Integrante 2 - Extraer actionStatus, reasonCode y el objeto control
-        throw new UnsupportedOperationException("Pendiente de implementar por Integrante 2");
+        JsonObject resultado = objeto(json);
+        return new AccionResultado(resultado.get("actionStatus").getAsString(),
+                textoOpcional(resultado, "reasonCode"), parsearControl(json));
+    }
+    private static JsonObject objeto(String json) {
+        return JsonParser.parseString(json).getAsJsonObject();
+    }
+
+    private static String textoOpcional(JsonObject objeto, String clave) {
+        JsonElement valor = objeto.get(clave);
+        return valor == null || valor.isJsonNull() ? null : valor.getAsString();
+    }
+
+    private static List<String> codigos(JsonArray valores) {
+        List<String> resultado = new ArrayList<>();
+        for (JsonElement valor : valores) {
+            resultado.add(valor.getAsString());
+        }
+        return List.copyOf(resultado);
     }
 }
