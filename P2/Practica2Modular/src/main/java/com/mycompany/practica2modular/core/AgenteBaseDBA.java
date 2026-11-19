@@ -1,47 +1,24 @@
 package com.mycompany.practica2modular.core;
 
-import com.mycompany.practica2modular.api.ControlRun;
-import com.mycompany.practica2modular.api.DBALabClient;
-import com.mycompany.practica2modular.api.DBALabParser;
-import com.mycompany.practica2modular.api.RetoInfo;
 import jade.core.Agent;
-import java.util.List;
-import java.util.Optional;
 
 /**
- * Clase base abstracta para cualquier agente que interactúe con DBA Lab.
- * Encapsula la conexión HTTP, el descubrimiento del reto, el inicio/cierre del run,
- * la validación del estado de control y la gestión segura de errores.
+ * Clase base abstracta para cualquier agente JADE de la Práctica 2.
+ * Gestiona únicamente el ciclo de vida JADE y delega toda la interacción
+ * con DBA Lab en su EntornoDBA asociado.
  */
 public abstract class AgenteBaseDBA extends Agent {
-
-    protected DBALabClient cliente;
-    protected final DBALabParser parserComun = new DBALabParser();
-    protected RetoInfo retoActual;
-    protected String runId;
 
     @Override
     protected final void setup() {
         try {
-            cliente = new DBALabClient();
+            EntornoDBA entorno = getEntorno();
             Long challengeIdPreferido = extraerChallengeIdArgumento();
 
-            retoActual = parserComun.buscarRetoCompatible(
-                    cliente.descubrirRetos(),
-                    getTipoEntorno(),
-                    getSensoresRequeridos(),
-                    getAccionesRequeridas(),
-                    challengeIdPreferido
-            );
-
-            var control = parserComun.parsearControl(cliente.iniciarRun(retoActual.id()));
-            runId = control.runId();
-
-            if (continuar(control)) {
-                System.out.println("[" + getLocalName() + "] Run iniciado: " + runId + " (Reto ID: " + retoActual.id() + ")");
-                if (inicializarEntorno()) {
-                    addBehaviour(new CicloControlBehaviour(this));
-                }
+            if (entorno.iniciar(challengeIdPreferido) && inicializarEntorno() && entorno.isActivo()) {
+                addBehaviour(new CicloControlBehaviour(this));
+            } else {
+                doDelete();
             }
         } catch (RuntimeException e) {
             detenerPorError(e);
@@ -57,70 +34,18 @@ public abstract class AgenteBaseDBA extends Agent {
         }
     }
 
-    /**
-     * Consulta un sensor del entorno y verifica automáticamente si el run sigue activo.
-     *
-     * @return El JSON de la lectura si el run continúa activo, o Optional.empty() si ha terminado.
-     */
-    protected Optional<String> leerSensorActivo(String sensorId) {
-        Optional<String> resultado = Optional.empty();
-        String lectura = cliente.consultarSensor(runId, sensorId);
-
-        if (continuar(parserComun.parsearControl(lectura))) {
-            resultado = Optional.of(lectura);
-        }
-
-        return resultado;
-    }
-
-    /**
-     * Envía una acción al servidor y verifica tanto el estado del run como si la acción fue aplicada.
-     *
-     * @return true si el run sigue activo tras aplicar la acción; false si el run ha terminado.
-     */
-    protected boolean enviarAccion(String actionCode) {
-        boolean seguir = false;
-        var resultado = parserComun.parsearResultadoAccion(cliente.ejecutarAccion(runId, actionCode));
-
-        if (continuar(resultado.control())) {
-            if (!resultado.isAplicada()) {
-                throw new IllegalStateException("Acción rechazada: " + resultado.reasonCode());
-            }
-            seguir = true;
-        }
-
-        return seguir;
-    }
-
-    protected boolean continuar(ControlRun control) {
-        boolean seguir;
-
-        if (control.isActivo()) {
-            seguir = true;
-        } else {
-            System.out.println("[" + getLocalName() + "] Run terminado: "
-                    + control.status() + " (" + control.reasonCode() + ")");
+    public void ejecutarTurno() {
+        ejecutarPasoControl();
+        if (!getEntorno().isActivo()) {
             doDelete();
-            seguir = false;
         }
-
-        return seguir;
     }
 
     public void detenerPorError(RuntimeException error) {
         System.err.println("[" + getLocalName() + "] Agente detenido por error: " + error.getMessage());
-        if (runId != null) {
-            try {
-                var estado = parserComun.parsearControl(cliente.consultarEstadoRun(runId));
-                System.err.println("Estado registrado: " + estado.status());
-                System.err.println("Última acción registrada: " + cliente.consultarUltimaAccion(runId));
-                if (estado.isActivo()) {
-                    System.err.println("Run activo: " + runId
-                            + ". Consulta su estado antes de reanudarlo o cerrarlo expresamente.");
-                }
-            } catch (RuntimeException consulta) {
-                System.err.println("No se pudo consultar el resultado: " + consulta.getMessage());
-            }
+        EntornoDBA entorno = getEntorno();
+        if (entorno != null) {
+            entorno.registrarDiagnosticoError();
         }
         doDelete();
     }
@@ -139,11 +64,7 @@ public abstract class AgenteBaseDBA extends Agent {
         return challengeId;
     }
 
-    protected abstract String getTipoEntorno();
-
-    protected abstract List<String> getSensoresRequeridos();
-
-    protected abstract List<String> getAccionesRequeridas();
+    protected abstract EntornoDBA getEntorno();
 
     protected abstract boolean inicializarEntorno();
 

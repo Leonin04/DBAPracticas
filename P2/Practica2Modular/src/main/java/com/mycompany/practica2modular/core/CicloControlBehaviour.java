@@ -18,7 +18,7 @@ public class CicloControlBehaviour extends CyclicBehaviour {
     @Override
     public void action() {
         try {
-            agente.ejecutarPasoControl();
+            agente.ejecutarTurno();
         } catch (RuntimeException e) {
             agente.detenerPorError(e);
         }

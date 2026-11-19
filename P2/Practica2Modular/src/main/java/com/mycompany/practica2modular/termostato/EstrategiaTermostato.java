@@ -1,20 +1,17 @@
 package com.mycompany.practica2modular.termostato;
 
 /**
- * Estrategia de decisión del termostato desacoplada del agente JADE y de las llamadas HTTP.
+ * Estrategia de decisión del termostato desacoplada del agente JADE y de los comandos del entorno.
  */
 public class EstrategiaTermostato {
-
-    public static final String ACCION_ENCENDER = "thermostat.refrigeration.on";
-    public static final String ACCION_APAGAR = "thermostat.refrigeration.off";
 
     private static final double FACTOR_MARGEN_SEGURIDAD = 0.2;
 
     /**
-     * Decide si encender o apagar la refrigeración en función de la temperatura actual,
+     * Decide si debe encenderse la refrigeración en función de la temperatura actual,
      * los límites de seguridad y la temperatura orientativa (target).
      */
-    public String decidirAccion(double temperatura, LimitesTermostato limites, double target) {
+    public boolean debeEnfriar(double temperatura, LimitesTermostato limites, double target) {
         if (!Double.isFinite(temperatura)) {
             throw new IllegalArgumentException("Temperatura inválida: " + temperatura);
         }
@@ -30,13 +27,6 @@ public class EstrategiaTermostato {
             enfriar = temperatura > target;
         }
 
-        String accion;
-        if (enfriar) {
-            accion = ACCION_ENCENDER;
-        } else {
-            accion = ACCION_APAGAR;
-        }
-
-        return accion;
+        return enfriar;
     }
 }
