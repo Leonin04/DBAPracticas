@@ -43,6 +43,7 @@ public abstract class AgenteBaseDBA extends Agent {
 
     public void detenerPorError(RuntimeException error) {
         System.err.println("[" + getLocalName() + "] Agente detenido por error: " + error.getMessage());
+        error.printStackTrace(System.err);
         EntornoDBA entorno = getEntorno();
         if (entorno != null) {
             entorno.registrarDiagnosticoError();
