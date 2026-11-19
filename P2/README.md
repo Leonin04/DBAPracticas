@@ -1,101 +1,105 @@
 # Práctica 2: Percepción y Acción en DBA Lab (Termostato y Grid 2D)
 
-Este repositorio contiene la implementación de los agentes JADE y la infraestructura de comunicación para la **Práctica 2** de la asignatura **Diseño Basado en Agentes (DBA)** de la Universidad de Granada (Curso 2026/2027).
+Este directorio contiene la implementación modular de los agentes JADE y la infraestructura de comunicación para la **Práctica 2** de **Diseño Basado en Agentes (DBA)** (Universidad de Granada, Curso 2026/2027).
 
 ---
 
 ## 1. Requisitos previos y Conexión
 
 * **Java:** JDK 21 o superior.
-* **Red:** Para que el cliente pueda comunicarse con el servidor oficial de **DBA Lab**, es imprescindible estar conectado a la red universitaria de la UGR o a través de la **VPN de la UGR** (servicio CSIRC).
+* **Maven** (opcional si usas el script `./run_P2.sh`, que compila directamente con `javac`).
+* **Red:** Para comunicar con el servidor oficial de **DBA Lab**, es imprescindible estar dentro de la red de la UGR o conectado mediante la **VPN de la UGR** (CSIRC).
 
 ---
 
 ## 2. Configuración de Credenciales (`.env`)
 
-Cada integrante del equipo tiene un **token personal e intransferible**. Por seguridad y para evitar conflictos en Git, las credenciales no se deben escribir directamente en el código Java.
+Cada integrante del equipo tiene un **token personal e intransferible** que no debe escribirse en el código fuente ni subirse a Git.
 
-Para configurar tu entorno de trabajo:
-
-1. Crea un archivo llamado `.env` dentro de la carpeta `P2/`:
+1. Crea el archivo `.env` dentro de `P2/`:
    ```bash
    cp .env.example .env
    ```
-2. Define tus variables en `.env`:
+2. Completa tus variables en `P2/.env`:
    ```env
    DBA_LAB_URL=http://orca.ugr.es:8080
    DBA_TOKEN=tu_token_personal_aqui
    ```
 
 > [!NOTE]
-> El archivo `.env` está añadido al `.gitignore` para garantizar que tus credenciales personales nunca se suban al repositorio remoto.
+> El archivo `.env` está incluido en `.gitignore` para evitar que las credenciales personales se suban al repositorio remoto.
 
 ---
 
-## 3. Cliente de Comunicación: `DBALabClient`
+## 3. Arquitectura del proyecto (`Practica2Modular`)
 
-La clase [`DBALabClient`](file:///home/david/5º/PrimerCuatri/DBAPracticas/P2/Termostato/src/main/java/com/mycompany/termostato/DBALabClient.java) abstrae todas las peticiones HTTP/JSON contra la API de DBA Lab (`/api/v1`) utilizando el cliente nativo `java.net.http.HttpClient` de Java.
+El proyecto sigue una arquitectura modular en `P2/Practica2Modular/src/main/java/com/mycompany/practica2modular/` con separación estricta de responsabilidades y programación estructurada:
 
-Está diseñada para ser **100 % reutilizable** tanto en el reto del **Termostato** como en el de **Grid 2D**.
-
-### Inicialización
-
-El cliente lee **únicamente** la configuración desde el archivo `.env` local (buscando automáticamente en `./.env`, `Termostato/.env` o `../.env`).
-
-Si falta el archivo `.env` o alguna de las claves (`DBA_LAB_URL`, `DBA_TOKEN`), lanzará una excepción clara avisando al desarrollador.
-
-```java
-import com.mycompany.termostato.DBALabClient;
-
-// Constructor estándar: carga automáticamente desde el archivo .env
-DBALabClient cliente = new DBALabClient();
-
-// Constructor explícito (útil para pruebas puntuales o mocks):
-// DBALabClient cliente = new DBALabClient("http://orca.ugr.es:8080", "mi_token");
+```text
+com.mycompany.practica2modular
+├── Practica2Modular.java        # Lanzador único (menú interactivo o argumentos)
+├── api/                         # Comunicación HTTP y protocolo común DBA Lab
+│   ├── DBALabClient.java        # Cliente HTTP/JSON (java.net.http.HttpClient)
+│   ├── DBALabParser.java        # Parseo común (retos, control y acciones)
+│   ├── RetoInfo.java            # Record con metadatos del reto
+│   ├── ControlRun.java          # Record con el estado de control del run
+│   └── AccionResultado.java     # Record con el resultado de una acción
+├── core/                        # Núcleo JADE y sesión común reutilizable
+│   ├── EntornoDBA.java          # Ciclo de vida del run y abstracción de la API
+│   ├── AgenteBaseDBA.java       # Agente base JADE (desacoplado de la API)
+│   └── CicloControlBehaviour.java # Comportamiento cíclico de control
+├── termostato/                  # Bloque Termostato (completo)
+│   ├── EntornoTermostato.java   # Encapsula sensores/acciones del termostato
+│   ├── TermostatoParser.java    # Parseo de temperatura, límites y target
+│   ├── LimitesTermostato.java   # Record del intervalo [lower, upper]
+│   ├── EstrategiaTermostato.java# Regla de control (margen del 20 % y target)
+│   └── AgenteTermostato.java    # Agente JADE del termostato
+└── grid/                        # Bloque Grid 2D
+    ├── EntornoGrid.java         # Encapsula sensores/acciones de Grid 2D
+    ├── GridParser.java          # Parseo de posición, obstáculos y energía
+    ├── Posicion.java            # Record de coordenadas (x, y) y Manhattan
+    ├── ObstaculosAdyacentes.java# Record de bloqueo en N/E/S/O
+    ├── Energia.java             # Record de modo y energía restante
+    ├── DireccionGrid.java       # Enum cardinal (NORTE, ESTE, SUR, OESTE)
+    ├── MapaGrid.java            # Memoria de celdas visitadas y obstáculos
+    ├── EstrategiaGrid.java      # Lógica de navegación (pendiente de implementar)
+    └── AgenteGrid.java          # Agente JADE de Grid (pendiente de implementar)
 ```
 
 ---
 
-## 4. Métodos Disponibles
+## 4. Compilación y Ejecución
 
-### Descubrimiento de Retos (`descubrirRetos`)
-Consulta los retos y capacidades disponibles en el laboratorio (`GET /api/v1/challenges`). **No inicia ningún run ni consume recursos de inactividad.**
+Desde la carpeta `P2/`:
 
-* **Firma:** `public String descubrirRetos()`
-* **Retorno:** Cadena en formato JSON con la lista de retos activos, tipos de entorno (`THERMOSTAT`, `GRID_2D`), `sensorCodes` y `actionCodes`.
-* **Excepciones:** Lanza `RuntimeException` con el código HTTP y mensaje de error si la petición falla (ej. `401 Unauthorized` por token inválido).
+* **Lanzar el menú interactivo** (permite elegir entre Termostato o Grid 2D y un `challengeId` opcional):
+  ```bash
+  ./run_P2.sh
+  ```
+* **Lanzar directamente por argumentos:**
+  ```bash
+  ./run_P2.sh -- termostato
+  ./run_P2.sh -- grid 42
+  ```
+* **Solo compilar o limpiar:**
+  ```bash
+  ./run_P2.sh -c --only-compile
+  ./run_P2.sh --clean
+  ```
 
-#### Ejemplo de uso:
-```java
-package com.mycompany.termostato;
-
-public class Termostato {
-    public static void main(String[] args) {
-        try {
-            DBALabClient cliente = new DBALabClient();
-            String retosJson = cliente.descubrirRetos();
-            
-            System.out.println("Retos activos en el servidor:");
-            System.out.println(retosJson);
-        } catch (Exception e) {
-            System.err.println("Error al comunicar con DBA Lab: " + e.getMessage());
-        }
-    }
-}
-```
-
----
-
-## 5. Ejecutar el agente del termostato
-
-Desde `P2/Termostato`, con JDK 21 y Maven instalados:
-
-```sh
+También puedes compilar y ejecutar con Maven desde `P2/Practica2Modular/`:
+```bash
 mvn compile exec:java
 ```
 
-El proyecto utiliza Gson para interpretar JSON y el `jade/lib/jade.jar` incluido en el repositorio. El main crea un contenedor JADE y arranca `AgenteTermostato`, que elige el primer reto THERMOSTAT compatible descubierto en el servidor.
+---
 
-Los límites y la temperatura orientativa se leen una sola vez. Cada paso lee la temperatura, enciende la refrigeración por encima de la orientativa y la apaga en caso contrario. En el 20 % próximo a cada extremo prioriza alejarse de ese límite. El estado oficial se comprueba tras cada interacción y el agente termina con `doDelete()` al recibir un resultado terminal.
+## 5. Cerrar un run activo manualmente
 
-Cada petición tiene un máximo de 20 segundos. Ante un error el agente se detiene sin repetir POST; si conoce el runId, consulta el estado y la última acción. Un run que siga activo requiere revisión y cierre expreso con `cerrarRun(runId)` si se quiere abandonar. Esta política no garantiza superar cualquier perturbación: el resultado válido es el comunicado por DBA Lab.
+Si una ejecución queda activa tras una interrupción o error, puedes cerrarla expresamente (`POST /api/v1/runs/{runId}/close`) con:
+
+```bash
+./cerrar_run.sh <runId>
+```
+
+Si lo ejecutas sin argumentos (`./cerrar_run.sh`), te pedirá el `runId` por consola.
