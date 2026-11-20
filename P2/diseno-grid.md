@@ -37,10 +37,10 @@ Referencias de trabajo. Guion P3.pdf, guia-api-grid.md y Tema2-Autonomia.pdf, ap
 
 ## Implementación elegida
 
-El agente combina Bug0 con progreso y BFS por fronteras. Por turno prioriza una ruta conocida a la meta que quepa en el saldo. Después, si tiene una frontera pendiente, continúa hacia ella. En los demás casos aplica avance directo o seguimiento de pared. Cambia a exploración si se repite una posición con el mismo rumbo durante el seguimiento, si vuelve al mismo bloqueo sin observaciones nuevas o si el siguiente paso del rodeo ya supera el saldo con la cota Manhattan. Si ninguna opción resulta viable, solicita el cierre del run.
+El agente combina Bug0 con progreso y BFS por fronteras. Por turno prioriza una ruta conocida a la meta que quepa en el saldo. Después, si tiene una frontera pendiente, continúa hacia ella. En los demás casos aplica avance directo o seguimiento de pared. Cambia a exploración si se repite una posición con el mismo rumbo durante el seguimiento, si vuelve al mismo bloqueo sin observaciones nuevas o si el siguiente paso del rodeo ya supera el saldo con la cota Manhattan. Si ninguna opción resulta viable, solicita el cierre del run. Tras al menos dos pasos de rodeo, el agente retoma el avance directo si está más cerca que en el punto de contacto, tiene un paso libre que lo acerca a la meta y ha perdido el contacto lateral o ese paso conduce a una frontera.
 
 Para cambiar de estrategia, implementa la interfaz EstrategiaGrid y selecciónala en el constructor público de AgenteGrid. Las pruebas pueden inyectar otra estrategia y otro entorno mediante el segundo constructor.
 
 ## Validación
 
-Se verificó la navegación con siete casos simulados. En DBA Lab se probaron los 18 retos Grid disponibles y se alcanzó la meta en 17. El reto 9, Corredores horizontales, quedó pendiente tras agotar las opciones que la estrategia consideró viables con el saldo restante. También se verificó en DBA Lab el paso entre los retos 2, 3 y 4 desde el visor.
+La variante con salida por frontera alcanzó la meta en los 18 retos Grid de DBA Lab. En Corredores horizontales (reto 9), el run 2433 terminó en 209 movimientos con una unidad de energía restante. También se verificó en DBA Lab el paso entre los retos 2, 3 y 4 desde el visor.

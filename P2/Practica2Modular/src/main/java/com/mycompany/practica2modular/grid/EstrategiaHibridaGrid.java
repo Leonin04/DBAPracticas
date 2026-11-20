@@ -65,8 +65,8 @@ public final class EstrategiaHibridaGrid implements EstrategiaGrid {
             }
         } else {
             DireccionGrid lateral = manoIzquierda ? rumbo.izquierda() : rumbo.derecha();
-            if (pasosRodeo >= 2 && !adyacentes.bloquea(lateral)
-                    && distancia < distanciaContacto && avance != null) {
+            if (pasosRodeo >= 2 && distancia < distanciaContacto && avance != null
+                    && (!adyacentes.bloquea(lateral) || mapa.esFrontera(avance.desde(actual)))) {
                 rumbo = null;
                 modo = "Avance directo";
                 return Optional.of(avance);
