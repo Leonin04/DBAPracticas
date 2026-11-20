@@ -1,5 +1,6 @@
 package com.mycompany.practica2modular.grid;
 
+import com.mycompany.practica2modular.api.RetoInfo;
 import com.mycompany.practica2modular.core.EntornoDBA;
 import java.util.List;
 import java.util.Optional;
@@ -36,6 +37,12 @@ public class EntornoGrid extends EntornoDBA {
     @Override
     protected List<String> getAccionesRequeridas() {
         return List.of(ACCION_NORTE, ACCION_ESTE, ACCION_SUR, ACCION_OESTE);
+    }
+
+    public boolean esCompatible(RetoInfo reto) {
+        return getTipoEntorno().equalsIgnoreCase(reto.environmentType())
+                && reto.sensorCodes().containsAll(getSensoresRequeridos())
+                && reto.actionCodes().containsAll(getAccionesRequeridas());
     }
 
     public Optional<Posicion> leerPosicion() {

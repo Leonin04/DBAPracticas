@@ -11,7 +11,7 @@ Repositorio del equipo para el desarrollo de las prácticas de **Diseño Basado 
     * `api`: Cliente HTTP (`DBALabClient`), parser común (`DBALabParser`) y records de protocolo (`RetoInfo`, `ControlRun`, `AccionResultado`).
     * `core`: Abstracción de sesión (`EntornoDBA`), agente base JADE (`AgenteBaseDBA`) y comportamiento cíclico (`CicloControlBehaviour`).
     * `termostato`: Entorno, parser, estrategia y agente del bloque **Termostato** (implementado).
-    * `grid`: Entorno, parser, modelos (`Posicion`, `ObstaculosAdyacentes`, `Energia`, `DireccionGrid`) y memoria (`MapaGrid`) para el bloque **Grid 2D** (estrategia y agente en desarrollo).
+    * `grid`: Entorno, parser, modelos (`Posicion`, `ObstaculosAdyacentes`, `Energia`, `DireccionGrid`) y memoria (`MapaGrid`) para el bloque **Grid 2D** (agente y navegación híbrida Bug0 + BFS).
   * **`run_P2.sh`**: Script de compilación y ejecución con menú interactivo para elegir entorno y reto.
   * **`cerrar_run.sh`**: Utilidad para cerrar manualmente un `runId` activo en DBA Lab.
   * **Guías y enunciado**: `Pr2.pdf`, `guia-api-dba-lab.md`, `guia-api-termostato.md`, `guia-api-grid.md`.

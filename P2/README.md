@@ -62,8 +62,10 @@ com.mycompany.practica2modular
     ├── Energia.java             # Record de modo y energía restante
     ├── DireccionGrid.java       # Enum cardinal (NORTE, ESTE, SUR, OESTE)
     ├── MapaGrid.java            # Memoria de celdas visitadas y obstáculos
-    ├── EstrategiaGrid.java      # Lógica de navegación (pendiente de implementar)
-    └── AgenteGrid.java          # Agente JADE de Grid (pendiente de implementar)
+    ├── EstrategiaGrid.java      # Interfaz de navegación
+    ├── EstrategiaHibridaGrid.java # Regla Bug0 y selección de fronteras
+    ├── BusquedaGrid.java        # BFS por celdas libres confirmadas
+    └── AgenteGrid.java          # Ciclo de percepción, decisión y acción
 ```
 
 ---
@@ -103,3 +105,13 @@ Si una ejecución queda activa tras una interrupción o error, puedes cerrarla e
 ```
 
 Si lo ejecutas sin argumentos (`./cerrar_run.sh`), te pedirá el `runId` por consola.
+
+## Visor Grid en directo
+
+Desde `P2/`, con una sesión gráfica y la conexión habitual a DBA Lab:
+
+```bash
+./run_P2.sh -- grid-gui
+```
+
+El visor empieza en el primer reto compatible, por orden de ID. Puedes añadir un ID para empezar en otro reto. Cuando termine la ejecución, pulsa **Siguiente reto** o la tecla **S** para abrir el siguiente en la misma ventana. La ventana muestra el mapa que el agente va descubriendo, el modo de navegación, el siguiente movimiento, los pasos y la energía. El resultado oficial queda visible al terminar. Cerrar la ventana deja que el agente termine su ejecución.

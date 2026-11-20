@@ -19,6 +19,7 @@ public abstract class EntornoDBA {
     protected RetoInfo retoActual;
     protected String runId;
     private boolean activo;
+    private ControlRun ultimoControl;
 
     /**
      * Descubre un reto compatible e inicia el run en DBA Lab.
@@ -44,6 +45,17 @@ public abstract class EntornoDBA {
         }
 
         return activo;
+    }
+
+    /** Solicita el cierre de un run activo y registra el estado devuelto. */
+    public void cerrar() {
+        if (activo && actualizarEstado(parserComun.parsearControl(cliente.cerrarRun(runId)))) {
+            throw new IllegalStateException("DBA Lab dejó el run activo tras solicitar el cierre");
+        }
+    }
+
+    public ControlRun ultimoControl() {
+        return ultimoControl;
     }
 
     public boolean isActivo() {
@@ -82,6 +94,7 @@ public abstract class EntornoDBA {
     }
 
     private boolean actualizarEstado(ControlRun control) {
+        ultimoControl = control;
         if (control.isActivo()) {
             activo = true;
         } else {

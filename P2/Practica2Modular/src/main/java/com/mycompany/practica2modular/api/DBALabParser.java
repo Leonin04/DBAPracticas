@@ -79,7 +79,8 @@ public class DBALabParser {
      * Extrae el objeto común 'control' presente en las respuestas del servidor.
      */
     public ControlRun parsearControl(String json) {
-        JsonObject control = objetoRaiz(json).getAsJsonObject("control");
+        JsonObject raiz = objetoRaiz(json);
+        JsonObject control = raiz.has("control") ? raiz.getAsJsonObject("control") : raiz;
         return new ControlRun(
                 control.get("runId").getAsString(),
                 control.get("runStatus").getAsString(),

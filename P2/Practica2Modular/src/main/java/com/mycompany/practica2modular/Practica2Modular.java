@@ -2,6 +2,7 @@ package com.mycompany.practica2modular;
 
 import com.mycompany.practica2modular.grid.AgenteGrid;
 import com.mycompany.practica2modular.termostato.AgenteTermostato;
+import com.mycompany.practica2modular.grid.ui.SesionVisorGrid;
 import jade.core.Profile;
 import jade.core.ProfileImpl;
 import jade.core.Runtime;
@@ -28,10 +29,13 @@ public class Practica2Modular {
             System.out.println("Selecciona el agente a lanzar:");
             System.out.println("  1. Termostato");
             System.out.println("  2. Grid 2D");
+            System.out.println("  3. Grid 2D con visor");
             System.out.print("Opción: ");
             String opcion = scanner.nextLine().trim();
 
-            if ("2".equals(opcion) || "grid".equalsIgnoreCase(opcion)) {
+            if ("3".equals(opcion) || "grid-gui".equalsIgnoreCase(opcion)) {
+                modo = "grid-gui";
+            } else if ("2".equals(opcion) || "grid".equalsIgnoreCase(opcion)) {
                 modo = "grid";
             } else if ("1".equals(opcion) || "termostato".equalsIgnoreCase(opcion)) {
                 modo = "termostato";
@@ -46,6 +50,12 @@ public class Practica2Modular {
             }
         }
 
+        if ("grid-gui".equals(modo)) {
+            Long id = argumentosAgente == null ? null : Long.valueOf(argumentosAgente[0].toString());
+            SesionVisorGrid.abrir(id);
+            return;
+        }
+
         String nombreAgente;
         String claseAgente;
 
@@ -56,14 +66,19 @@ public class Practica2Modular {
             nombreAgente = "grid";
             claseAgente = AgenteGrid.class.getName();
         } else {
-            throw new IllegalArgumentException("Modo no reconocido: '" + modo + "'. Usa 'termostato' o 'grid'.");
+            throw new IllegalArgumentException("Modo no reconocido: '" + modo + "'. Usa 'termostato', 'grid' o 'grid-gui'.");
         }
 
         Runtime runtime = Runtime.instance();
         runtime.setCloseVM(true);
         Profile perfil = new ProfileImpl();
         perfil.setParameter(Profile.GUI, "false");
-        var contenedor = runtime.createMainContainer(perfil);
-        contenedor.createNewAgent(nombreAgente, claseAgente, argumentosAgente).start();
+        try {
+            var contenedor = runtime.createMainContainer(perfil);
+            contenedor.createNewAgent(nombreAgente, claseAgente, argumentosAgente).start();
+        } catch (Exception e) {
+            runtime.shutDown();
+            throw e;
+        }
     }
 }

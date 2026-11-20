@@ -18,3 +18,7 @@ nbactions.xml
 .claude/
 AGENTS.md
 CLAUDE.md
+
+# Archivos de ejecución generados por JADE
+APDescription.txt
+MTPs-*-Container.txt
