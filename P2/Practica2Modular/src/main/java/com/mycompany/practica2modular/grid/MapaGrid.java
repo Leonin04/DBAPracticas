@@ -37,16 +37,19 @@ public class MapaGrid {
     }
 
     public boolean esFrontera(Posicion posicion) {
-        if (!esLibre(posicion)) {
-            return false;
-        }
-        for (DireccionGrid direccion : DireccionGrid.values()) {
-            Posicion vecina = direccion.desde(posicion);
-            if (!esLibre(vecina) && !esObstaculo(vecina)) {
-                return true;
+        boolean frontera = false;
+        if (esLibre(posicion)) {
+            DireccionGrid[] direcciones = DireccionGrid.values();
+            int i = 0;
+            while (i < direcciones.length && !frontera) {
+                Posicion vecina = direcciones[i].desde(posicion);
+                if (!esLibre(vecina) && !esObstaculo(vecina)) {
+                    frontera = true;
+                }
+                i++;
             }
         }
-        return false;
+        return frontera;
     }
 
     VistaGrid vista(Posicion actual, Posicion objetivo, int movimientos, Integer energia,

@@ -45,44 +45,40 @@ public class AgenteGrid extends AgenteBaseDBA {
     @Override
     protected void ejecutarPasoControl() {
         var posicion = entorno.leerPosicion();
-        if (posicion.isEmpty()) {
-            return;
-        }
-        var adyacentes = entorno.leerObstaculos();
-        if (adyacentes.isEmpty()) {
-            return;
-        }
-        var energia = entorno.leerEnergia();
-        if (energia.isEmpty()) {
-            return;
-        }
+        if (posicion.isPresent()) {
+            var adyacentes = entorno.leerObstaculos();
+            if (adyacentes.isPresent()) {
+                var energia = entorno.leerEnergia();
+                if (energia.isPresent()) {
+                    Posicion actual = posicion.get();
+                    ObstaculosAdyacentes sensores = adyacentes.get();
+                    Energia lectura = energia.get();
+                    int restante = "FINITE".equalsIgnoreCase(lectura.mode()) ? lectura.remaining() : Integer.MAX_VALUE;
+                    mapa.registrarPaso(actual, sensores);
+                    ultimaPosicion = actual;
+                    energiaVisual = restante == Integer.MAX_VALUE ? null : restante;
 
-        Posicion actual = posicion.get();
-        ObstaculosAdyacentes sensores = adyacentes.get();
-        Energia lectura = energia.get();
-        int restante = "FINITE".equalsIgnoreCase(lectura.mode()) ? lectura.remaining() : Integer.MAX_VALUE;
-        mapa.registrarPaso(actual, sensores);
-        ultimaPosicion = actual;
-        energiaVisual = restante == Integer.MAX_VALUE ? null : restante;
-
-        var decision = estrategia.decidirMovimiento(actual, objetivo, sensores, mapa, restante);
-        publicar(decision.orElse(null), "En curso");
-        if (decision.isEmpty()) {
-            System.out.println("Grid se detiene sin un movimiento viable con la información y energía disponibles.");
-            entorno.cerrar();
-            return;
-        }
-        DireccionGrid direccion = decision.get();
-        if (sensores.bloquea(direccion)) {
-            throw new IllegalStateException("La estrategia eligió un movimiento bloqueado: " + direccion);
-        }
-        boolean activo = entorno.mover(direccion);
-        ControlRun control = entorno.ultimoControl();
-        if (activo || (control != null && control.isExito())) {
-            movimientos++;
-            ultimaPosicion = direccion.desde(actual);
-            if (energiaVisual != null) {
-                energiaVisual--;
+                    var decision = estrategia.decidirMovimiento(actual, objetivo, sensores, mapa, restante);
+                    publicar(decision.orElse(null), "En curso");
+                    if (decision.isEmpty()) {
+                        System.out.println("Grid se detiene sin un movimiento viable con la información y energía disponibles.");
+                        entorno.cerrar();
+                    } else {
+                        DireccionGrid direccion = decision.get();
+                        if (sensores.bloquea(direccion)) {
+                            throw new IllegalStateException("La estrategia eligió un movimiento bloqueado: " + direccion);
+                        }
+                        boolean activo = entorno.mover(direccion);
+                        ControlRun control = entorno.ultimoControl();
+                        if (activo || (control != null && control.isExito())) {
+                            movimientos++;
+                            ultimaPosicion = direccion.desde(actual);
+                            if (energiaVisual != null) {
+                                energiaVisual--;
+                            }
+                        }
+                    }
+                }
             }
         }
     }

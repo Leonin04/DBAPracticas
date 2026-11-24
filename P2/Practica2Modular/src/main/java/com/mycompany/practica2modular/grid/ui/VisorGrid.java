@@ -106,16 +106,15 @@ final class VisorGrid {
 
     public void actualizar(VistaGrid vista) {
         SwingUtilities.invokeLater(() -> {
-            if (!ventana.isDisplayable()) {
-                return;
+            if (ventana.isDisplayable()) {
+                String siguiente = vista.siguiente() == null ? "—" : vista.siguiente().toString();
+                String energia = vista.energia() == null ? "—" : vista.energia().toString();
+                resumen.setText(vista.modo() + "   ·   Siguiente: " + siguiente
+                        + "   ·   Pasos: " + vista.movimientos() + "   ·   Energía: " + energia);
+                estado.setText(vista.estado());
+                tablero.vista = vista;
+                tablero.repaint();
             }
-            String siguiente = vista.siguiente() == null ? "—" : vista.siguiente().toString();
-            String energia = vista.energia() == null ? "—" : vista.energia().toString();
-            resumen.setText(vista.modo() + "   ·   Siguiente: " + siguiente
-                    + "   ·   Pasos: " + vista.movimientos() + "   ·   Energía: " + energia);
-            estado.setText(vista.estado());
-            tablero.vista = vista;
-            tablero.repaint();
         });
     }
 
@@ -137,40 +136,37 @@ final class VisorGrid {
         @Override
         protected void paintComponent(Graphics original) {
             super.paintComponent(original);
-            if (vista == null) {
-                return;
-            }
-            var celdas = new HashSet<>(vista.libres());
-            celdas.addAll(vista.bloqueadas());
-            if (vista.posicion() != null) {
-                celdas.add(vista.posicion());
-            }
-            if (vista.objetivo() != null) {
-                celdas.add(vista.objetivo());
-            }
-            if (celdas.isEmpty()) {
-                return;
-            }
-
-            int minX = celdas.stream().mapToInt(Posicion::x).min().orElseThrow();
-            int minY = celdas.stream().mapToInt(Posicion::y).min().orElseThrow();
-            int columnas = celdas.stream().mapToInt(Posicion::x).max().orElseThrow() - minX + 1;
-            int filas = celdas.stream().mapToInt(Posicion::y).max().orElseThrow() - minY + 1;
-            int lado = Math.max(1, Math.min(48, Math.min(getWidth() / columnas, getHeight() / filas)));
-            int origenX = (getWidth() - lado * columnas) / 2;
-            int origenY = (getHeight() - lado * filas) / 2;
-            Graphics2D g = (Graphics2D) original.create();
-            try {
-                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, Math.max(9, lado / 2)));
-                for (int fila = 0; fila < filas; fila++) {
-                    for (int columna = 0; columna < columnas; columna++) {
-                        dibujarCelda(g, new Posicion(minX + columna, minY + fila),
-                                origenX + lado * columna, origenY + lado * fila, lado);
+            if (vista != null) {
+                var celdas = new HashSet<>(vista.libres());
+                celdas.addAll(vista.bloqueadas());
+                if (vista.posicion() != null) {
+                    celdas.add(vista.posicion());
+                }
+                if (vista.objetivo() != null) {
+                    celdas.add(vista.objetivo());
+                }
+                if (!celdas.isEmpty()) {
+                    int minX = celdas.stream().mapToInt(Posicion::x).min().orElseThrow();
+                    int minY = celdas.stream().mapToInt(Posicion::y).min().orElseThrow();
+                    int columnas = celdas.stream().mapToInt(Posicion::x).max().orElseThrow() - minX + 1;
+                    int filas = celdas.stream().mapToInt(Posicion::y).max().orElseThrow() - minY + 1;
+                    int lado = Math.max(1, Math.min(48, Math.min(getWidth() / columnas, getHeight() / filas)));
+                    int origenX = (getWidth() - lado * columnas) / 2;
+                    int origenY = (getHeight() - lado * filas) / 2;
+                    Graphics2D g = (Graphics2D) original.create();
+                    try {
+                        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                        g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, Math.max(9, lado / 2)));
+                        for (int fila = 0; fila < filas; fila++) {
+                            for (int columna = 0; columna < columnas; columna++) {
+                                dibujarCelda(g, new Posicion(minX + columna, minY + fila),
+                                        origenX + lado * columna, origenY + lado * fila, lado);
+                            }
+                        }
+                    } finally {
+                        g.dispose();
                     }
                 }
-            } finally {
-                g.dispose();
             }
         }
 

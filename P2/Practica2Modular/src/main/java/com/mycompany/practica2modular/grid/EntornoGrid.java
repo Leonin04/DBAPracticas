@@ -106,24 +106,16 @@ public class EntornoGrid extends EntornoDBA {
     }
 
     public boolean mover(DireccionGrid direccion) {
-        String accion;
-
-        switch (direccion) {
-            case NORTE:
-                accion = ACCION_NORTE;
-                break;
-            case ESTE:
-                accion = ACCION_ESTE;
-                break;
-            case SUR:
-                accion = ACCION_SUR;
-                break;
-            case OESTE:
-                accion = ACCION_OESTE;
-                break;
-            default:
-                throw new IllegalArgumentException("Dirección no válida: " + direccion);
+        if (direccion == null) {
+            throw new IllegalArgumentException("Dirección no válida: null");
         }
+
+        String accion = switch (direccion) {
+            case NORTE -> ACCION_NORTE;
+            case ESTE -> ACCION_ESTE;
+            case SUR -> ACCION_SUR;
+            case OESTE -> ACCION_OESTE;
+        };
 
         return enviarAccion(accion);
     }

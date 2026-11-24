@@ -28,40 +28,60 @@ public final class EstrategiaHibridaGrid implements EstrategiaGrid {
     @Override
     public Optional<DireccionGrid> decidirMovimiento(Posicion actual, Posicion objetivo,
             ObstaculosAdyacentes adyacentes, MapaGrid mapa, int energiaRestante) {
+        Optional<DireccionGrid> resultado = Optional.empty();
         modo = "Sin movimiento viable";
         int distancia = distancia(actual, objetivo);
-        if (distancia == 0 || distancia > energiaRestante) {
-            return Optional.empty();
-        }
 
-        var rutas = BusquedaGrid.desde(actual, mapa);
-        var rutaMeta = rutas.get(objetivo);
-        if (rutaMeta != null && rutaMeta.pasos() <= energiaRestante) {
-            modo = "Ruta conocida · BFS";
-            return Optional.of(rutaMeta.primerPaso());
-        }
+        if (distancia > 0 && distancia <= energiaRestante) {
+            var rutas = BusquedaGrid.desde(actual, mapa);
+            var rutaMeta = rutas.get(objetivo);
 
-        if (frontera != null) {
-            if (mapa.esFrontera(frontera) && cabe(rutas.get(frontera), frontera, objetivo, energiaRestante)) {
-                modo = "Exploración · BFS";
-                return Optional.of(rutas.get(frontera).primerPaso());
+            if (rutaMeta != null && rutaMeta.pasos() <= energiaRestante) {
+                modo = "Ruta conocida · BFS";
+                resultado = Optional.of(rutaMeta.primerPaso());
+            } else {
+                boolean decidido = false;
+
+                if (frontera != null) {
+                    if (mapa.esFrontera(frontera) && cabe(rutas.get(frontera), frontera, objetivo, energiaRestante)) {
+                        modo = "Exploración · BFS";
+                        resultado = Optional.of(rutas.get(frontera).primerPaso());
+                        decidido = true;
+                    } else if (!frontera.equals(actual)) {
+                        resultado = explorar(objetivo, mapa, rutas, energiaRestante);
+                        decidido = true;
+                    } else {
+                        frontera = null;
+                    }
+                }
+
+                if (!decidido) {
+                    resultado = decidirAvanceORodeo(actual, objetivo, adyacentes, mapa, energiaRestante, distancia);
+                    if (resultado.isEmpty()) {
+                        resultado = explorar(objetivo, mapa, rutas, energiaRestante);
+                    }
+                }
             }
-            if (!frontera.equals(actual)) {
-                return explorar(objetivo, mapa, rutas, energiaRestante);
-            }
-            frontera = null;
         }
 
+        return resultado;
+    }
+
+    private Optional<DireccionGrid> decidirAvanceORodeo(Posicion actual, Posicion objetivo,
+            ObstaculosAdyacentes adyacentes, MapaGrid mapa, int energiaRestante, int distancia) {
+        Optional<DireccionGrid> resultado = Optional.empty();
         DireccionGrid avance = avanceDirecto(actual, objetivo, adyacentes);
+
         if (rumbo == null) {
             if (avance != null) {
                 modo = "Avance directo";
-                return Optional.of(avance);
-            }
-            var salida = iniciarRodeo(actual, objetivo, adyacentes, mapa);
-            if (salida.isPresent() && cabe(salida.get(), actual, objetivo, energiaRestante)) {
-                modo = descripcionRodeo();
-                return salida;
+                resultado = Optional.of(avance);
+            } else {
+                var salida = iniciarRodeo(actual, objetivo, adyacentes, mapa);
+                if (salida.isPresent() && cabe(salida.get(), actual, objetivo, energiaRestante)) {
+                    modo = descripcionRodeo();
+                    resultado = salida;
+                }
             }
         } else {
             DireccionGrid lateral = manoIzquierda ? rumbo.izquierda() : rumbo.derecha();
@@ -69,66 +89,80 @@ public final class EstrategiaHibridaGrid implements EstrategiaGrid {
                     && distancia < distanciaContacto && avance != null) {
                 rumbo = null;
                 modo = "Avance directo";
-                return Optional.of(avance);
-            }
-
-            if (estadosRodeo.add(new Contacto(actual, rumbo))) {
+                resultado = Optional.of(avance);
+            } else if (estadosRodeo.add(new Contacto(actual, rumbo))) {
                 var orden = List.of(lateral, rumbo, lateral.opuesta(), rumbo.opuesta());
-                for (DireccionGrid direccion : orden) {
+                boolean primeraLibreEvaluada = false;
+                int i = 0;
+
+                while (i < orden.size() && !primeraLibreEvaluada) {
+                    DireccionGrid direccion = orden.get(i);
                     if (!adyacentes.bloquea(direccion)) {
+                        primeraLibreEvaluada = true;
                         if (cabe(direccion, actual, objetivo, energiaRestante)) {
                             rumbo = direccion;
                             pasosRodeo++;
                             modo = descripcionRodeo();
-                            return Optional.of(direccion);
+                            resultado = Optional.of(direccion);
                         }
-                        break;
                     }
+                    i++;
                 }
             }
         }
-        return explorar(objetivo, mapa, rutas, energiaRestante);
+
+        return resultado;
     }
 
     private Optional<DireccionGrid> iniciarRodeo(Posicion actual, Posicion objetivo,
             ObstaculosAdyacentes adyacentes, MapaGrid mapa) {
+        Optional<DireccionGrid> resultado = Optional.empty();
+        DireccionGrid[] direcciones = DireccionGrid.values();
         DireccionGrid intencion = null;
         distanciaContacto = distancia(actual, objetivo);
-        for (DireccionGrid direccion : DireccionGrid.values()) {
-            if (distancia(direccion.desde(actual), objetivo) < distanciaContacto) {
-                intencion = direccion;
-                break;
+        int i = 0;
+
+        while (i < direcciones.length && intencion == null) {
+            if (distancia(direcciones[i].desde(actual), objetivo) < distanciaContacto) {
+                intencion = direcciones[i];
             }
+            i++;
         }
+
         var contacto = new Contacto(actual, intencion);
         Integer conocido = bloqueos.put(contacto, mapa.celdasConocidas());
-        if (conocido != null && conocido == mapa.celdasConocidas()) {
-            return Optional.empty();
+        if (conocido == null || conocido != mapa.celdasConocidas()) {
+            DireccionGrid izquierda = intencion.izquierda();
+            DireccionGrid derecha = intencion.derecha();
+            boolean rumboElegido = true;
+
+            if (!adyacentes.bloquea(izquierda) && (adyacentes.bloquea(derecha)
+                    || distancia(izquierda.desde(actual), objetivo) < distancia(derecha.desde(actual), objetivo))) {
+                rumbo = izquierda;
+                manoIzquierda = false;
+            } else if (!adyacentes.bloquea(derecha)) {
+                rumbo = derecha;
+                manoIzquierda = true;
+            } else if (!adyacentes.bloquea(intencion.opuesta())) {
+                rumbo = intencion.opuesta();
+                manoIzquierda = true;
+            } else {
+                rumboElegido = false;
+            }
+
+            if (rumboElegido) {
+                estadosRodeo.clear();
+                pasosRodeo = 1;
+                resultado = Optional.of(rumbo);
+            }
         }
 
-        DireccionGrid izquierda = intencion.izquierda();
-        DireccionGrid derecha = intencion.derecha();
-        if (!adyacentes.bloquea(izquierda) && (adyacentes.bloquea(derecha)
-                || distancia(izquierda.desde(actual), objetivo) < distancia(derecha.desde(actual), objetivo))) {
-            rumbo = izquierda;
-            manoIzquierda = false;
-        } else if (!adyacentes.bloquea(derecha)) {
-            rumbo = derecha;
-            manoIzquierda = true;
-        } else if (!adyacentes.bloquea(intencion.opuesta())) {
-            rumbo = intencion.opuesta();
-            manoIzquierda = true;
-        } else {
-            return Optional.empty();
-        }
-
-        estadosRodeo.clear();
-        pasosRodeo = 1;
-        return Optional.of(rumbo);
+        return resultado;
     }
 
     private Optional<DireccionGrid> explorar(Posicion objetivo, MapaGrid mapa,
             Map<Posicion, BusquedaGrid.Ruta> rutas, int energia) {
+        Optional<DireccionGrid> resultado = Optional.empty();
         rumbo = null;
         frontera = null;
         BusquedaGrid.Ruta mejorRuta = null;
@@ -145,11 +179,11 @@ public final class EstrategiaHibridaGrid implements EstrategiaGrid {
                 }
             }
         }
-        if (mejorRuta == null) {
-            return Optional.empty();
+        if (mejorRuta != null) {
+            modo = "Exploración · BFS";
+            resultado = Optional.of(mejorRuta.primerPaso());
         }
-        modo = "Exploración · BFS";
-        return Optional.of(mejorRuta.primerPaso());
+        return resultado;
     }
 
     private String descripcionRodeo() {
@@ -158,13 +192,20 @@ public final class EstrategiaHibridaGrid implements EstrategiaGrid {
 
     private static DireccionGrid avanceDirecto(Posicion actual, Posicion objetivo,
             ObstaculosAdyacentes adyacentes) {
+        DireccionGrid resultado = null;
+        DireccionGrid[] direcciones = DireccionGrid.values();
         int distanciaActual = distancia(actual, objetivo);
-        for (DireccionGrid direccion : DireccionGrid.values()) {
+        int i = 0;
+
+        while (i < direcciones.length && resultado == null) {
+            DireccionGrid direccion = direcciones[i];
             if (!adyacentes.bloquea(direccion) && distancia(direccion.desde(actual), objetivo) < distanciaActual) {
-                return direccion;
+                resultado = direccion;
             }
+            i++;
         }
-        return null;
+
+        return resultado;
     }
 
     private static boolean cabe(BusquedaGrid.Ruta ruta, Posicion destino, Posicion objetivo, int energia) {

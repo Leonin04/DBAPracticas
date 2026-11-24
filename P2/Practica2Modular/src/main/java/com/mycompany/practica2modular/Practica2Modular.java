@@ -53,32 +53,31 @@ public class Practica2Modular {
         if ("grid-gui".equals(modo)) {
             Long id = argumentosAgente == null ? null : Long.valueOf(argumentosAgente[0].toString());
             SesionVisorGrid.abrir(id);
-            return;
-        }
-
-        String nombreAgente;
-        String claseAgente;
-
-        if ("termostato".equals(modo)) {
-            nombreAgente = "termostato";
-            claseAgente = AgenteTermostato.class.getName();
-        } else if ("grid".equals(modo)) {
-            nombreAgente = "grid";
-            claseAgente = AgenteGrid.class.getName();
         } else {
-            throw new IllegalArgumentException("Modo no reconocido: '" + modo + "'. Usa 'termostato', 'grid' o 'grid-gui'.");
-        }
+            String nombreAgente;
+            String claseAgente;
 
-        Runtime runtime = Runtime.instance();
-        runtime.setCloseVM(true);
-        Profile perfil = new ProfileImpl();
-        perfil.setParameter(Profile.GUI, "false");
-        try {
-            var contenedor = runtime.createMainContainer(perfil);
-            contenedor.createNewAgent(nombreAgente, claseAgente, argumentosAgente).start();
-        } catch (Exception e) {
-            runtime.shutDown();
-            throw e;
+            if ("termostato".equals(modo)) {
+                nombreAgente = "termostato";
+                claseAgente = AgenteTermostato.class.getName();
+            } else if ("grid".equals(modo)) {
+                nombreAgente = "grid";
+                claseAgente = AgenteGrid.class.getName();
+            } else {
+                throw new IllegalArgumentException("Modo no reconocido: '" + modo + "'. Usa 'termostato', 'grid' o 'grid-gui'.");
+            }
+
+            Runtime runtime = Runtime.instance();
+            runtime.setCloseVM(true);
+            Profile perfil = new ProfileImpl();
+            perfil.setParameter(Profile.GUI, "false");
+            try {
+                var contenedor = runtime.createMainContainer(perfil);
+                contenedor.createNewAgent(nombreAgente, claseAgente, argumentosAgente).start();
+            } catch (Exception e) {
+                runtime.shutDown();
+                throw e;
+            }
         }
     }
 }
