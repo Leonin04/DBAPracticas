@@ -1,6 +1,7 @@
 package com.mycompany.practica2modular.grid;
 
 import com.mycompany.practica2modular.core.AgenteBaseDBA;
+import jade.core.behaviours.Behaviour;
 import java.util.Objects;
 import java.util.function.Consumer;
 import com.mycompany.practica2modular.api.ControlRun;
@@ -43,43 +44,20 @@ public class AgenteGrid extends AgenteBaseDBA {
     }
 
     @Override
-    protected void ejecutarPasoControl() {
-        var posicion = entorno.leerPosicion();
-        if (posicion.isPresent()) {
-            var adyacentes = entorno.leerObstaculos();
-            if (adyacentes.isPresent()) {
-                var energia = entorno.leerEnergia();
-                if (energia.isPresent()) {
-                    Posicion actual = posicion.get();
-                    ObstaculosAdyacentes sensores = adyacentes.get();
-                    Energia lectura = energia.get();
-                    int restante = "FINITE".equalsIgnoreCase(lectura.mode()) ? lectura.remaining() : Integer.MAX_VALUE;
-                    mapa.registrarPaso(actual, sensores);
-                    ultimaPosicion = actual;
-                    energiaVisual = restante == Integer.MAX_VALUE ? null : restante;
+    protected Behaviour crearComportamientoControl() {
+        return new NavegacionGridBehaviour(this, entorno, estrategia, mapa, objetivo);
+    }
 
-                    var decision = estrategia.decidirMovimiento(actual, objetivo, sensores, mapa, restante);
-                    publicar(decision.orElse(null), "En curso");
-                    if (decision.isEmpty()) {
-                        System.out.println("Grid se detiene sin un movimiento viable con la información y energía disponibles.");
-                        entorno.cerrar();
-                    } else {
-                        DireccionGrid direccion = decision.get();
-                        if (sensores.bloquea(direccion)) {
-                            throw new IllegalStateException("La estrategia eligió un movimiento bloqueado: " + direccion);
-                        }
-                        boolean activo = entorno.mover(direccion);
-                        ControlRun control = entorno.ultimoControl();
-                        if (activo || (control != null && control.isExito())) {
-                            movimientos++;
-                            ultimaPosicion = direccion.desde(actual);
-                            if (energiaVisual != null) {
-                                energiaVisual--;
-                            }
-                        }
-                    }
-                }
-            }
+    void actualizarPercepcionVisual(Posicion actual, Integer energia) {
+        ultimaPosicion = actual;
+        energiaVisual = energia;
+    }
+
+    void registrarMovimientoVisual(Posicion nuevaPosicion) {
+        movimientos++;
+        ultimaPosicion = nuevaPosicion;
+        if (energiaVisual != null) {
+            energiaVisual--;
         }
     }
 
@@ -92,7 +70,12 @@ public class AgenteGrid extends AgenteBaseDBA {
     @Override
     protected void takeDown() {
         ControlRun control = entorno.ultimoControl();
-        String estado = error != null ? "Error · " + error : "Agente detenido";
+        String estado;
+        if (error != null) {
+            estado = "Error · " + error;
+        } else {
+            estado = "Agente detenido";
+        }
         if (control != null && control.isTerminal()) {
             estado = control.status() + " · " + control.reasonCode() + " · Run " + control.runId();
         }
@@ -105,7 +88,7 @@ public class AgenteGrid extends AgenteBaseDBA {
         }
     }
 
-    private void publicar(DireccionGrid direccion, String estado) {
+    void publicar(DireccionGrid direccion, String estado) {
         Observador observador = observador();
         if (observador != null) {
             observador.accept(mapa.vista(ultimaPosicion, objetivo, movimientos, energiaVisual,
@@ -114,8 +97,11 @@ public class AgenteGrid extends AgenteBaseDBA {
     }
 
     private Observador observador() {
+        Observador resultado = null;
         Object[] args = getArguments();
-        return args != null && args.length > 1 && args[1] instanceof Observador observador
-                ? observador : null;
+        if (args != null && args.length > 1 && args[1] instanceof Observador observador) {
+            resultado = observador;
+        }
+        return resultado;
     }
 }

@@ -6,24 +6,27 @@ import java.util.Map;
 
 /** Búsqueda en anchura por celdas libres confirmadas. */
 final class BusquedaGrid {
-    record Ruta(int pasos, DireccionGrid primerPaso) {}
-
     private BusquedaGrid() {}
 
-    static Map<Posicion, Ruta> desde(Posicion origen, MapaGrid mapa) {
-        Map<Posicion, Ruta> rutas = new LinkedHashMap<>();
+    static Map<Posicion, RutaGrid> calcularRutasBFS(Posicion origen, MapaGrid mapa) {
+        Map<Posicion, RutaGrid> rutas = new LinkedHashMap<>();
         var pendientes = new ArrayDeque<Posicion>();
-        rutas.put(origen, new Ruta(0, null));
+        rutas.put(origen, new RutaGrid(0, null));
         pendientes.add(origen);
 
         while (!pendientes.isEmpty()) {
             Posicion actual = pendientes.remove();
-            Ruta ruta = rutas.get(actual);
+            RutaGrid ruta = rutas.get(actual);
             for (DireccionGrid direccion : DireccionGrid.values()) {
                 Posicion vecina = direccion.desde(actual);
                 if (mapa.esLibre(vecina) && !rutas.containsKey(vecina)) {
-                    DireccionGrid primerPaso = ruta.pasos() == 0 ? direccion : ruta.primerPaso();
-                    rutas.put(vecina, new Ruta(ruta.pasos() + 1, primerPaso));
+                    DireccionGrid primerPaso;
+                    if (ruta.pasos() == 0) {
+                        primerPaso = direccion;
+                    } else {
+                        primerPaso = ruta.primerPaso();
+                    }
+                    rutas.put(vecina, new RutaGrid(ruta.pasos() + 1, primerPaso));
                     pendientes.add(vecina);
                 }
             }

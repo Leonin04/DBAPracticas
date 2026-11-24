@@ -88,7 +88,7 @@ final class VisorGrid {
     }
 
     void iniciarReto(long id, int numero, int total) {
-        reto.setText("Reto " + id + "  ·  " + numero + " de " + total);
+        reto.setText("Reto " + numero + " de " + total + "  ·  challengeId " + id);
         siguiente.setEnabled(false);
         resumen.setText("Esperando respuesta de DBA Lab…");
         estado.setText("Iniciando");
@@ -107,8 +107,18 @@ final class VisorGrid {
     public void actualizar(VistaGrid vista) {
         SwingUtilities.invokeLater(() -> {
             if (ventana.isDisplayable()) {
-                String siguiente = vista.siguiente() == null ? "—" : vista.siguiente().toString();
-                String energia = vista.energia() == null ? "—" : vista.energia().toString();
+                String siguiente;
+                if (vista.siguiente() == null) {
+                    siguiente = "—";
+                } else {
+                    siguiente = vista.siguiente().toString();
+                }
+                String energia;
+                if (vista.energia() == null) {
+                    energia = "—";
+                } else {
+                    energia = vista.energia().toString();
+                }
                 resumen.setText(vista.modo() + "   ·   Siguiente: " + siguiente
                         + "   ·   Pasos: " + vista.movimientos() + "   ·   Energía: " + energia);
                 estado.setText(vista.estado());
@@ -181,11 +191,26 @@ final class VisorGrid {
             } else if (vista.libres().contains(posicion)) {
                 color = LIBRE;
             }
-            g.setColor(agente ? (meta ? META : AGENTE) : meta ? META : color);
+            Color colorCelda;
+            if (meta) {
+                colorCelda = META;
+            } else if (agente) {
+                colorCelda = AGENTE;
+            } else {
+                colorCelda = color;
+            }
+            g.setColor(colorCelda);
             int tamano = Math.max(1, lado - 2);
             g.fillRoundRect(x, y, tamano, tamano, 5, 5);
             if ((agente || meta) && lado >= 14) {
-                String marca = agente ? (meta ? "✓" : "A") : "M";
+                String marca;
+                if (agente && meta) {
+                    marca = "✓";
+                } else if (agente) {
+                    marca = "A";
+                } else {
+                    marca = "M";
+                }
                 var fuente = g.getFontMetrics();
                 g.setColor(FONDO);
                 g.drawString(marca, x + (lado - fuente.stringWidth(marca)) / 2,

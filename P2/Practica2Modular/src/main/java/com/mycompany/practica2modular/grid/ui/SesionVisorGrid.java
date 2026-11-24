@@ -38,7 +38,12 @@ public final class SesionVisorGrid implements AgenteGrid.Observador {
                 .map(RetoInfo::id)
                 .sorted(Comparator.naturalOrder())
                 .toList();
-        int indice = id == null ? 0 : retos.indexOf(id);
+        int indice;
+        if (id == null) {
+            indice = 0;
+        } else {
+            indice = retos.indexOf(id);
+        }
         if (retos.isEmpty() || indice < 0) {
             throw new IllegalArgumentException("No se encontró el reto Grid solicitado entre los retos compatibles.");
         }

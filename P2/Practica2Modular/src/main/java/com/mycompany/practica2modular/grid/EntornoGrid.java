@@ -21,6 +21,7 @@ public class EntornoGrid extends EntornoDBA {
     private static final String ACCION_ESTE = "grid.move.east";
     private static final String ACCION_SUR = "grid.move.south";
     private static final String ACCION_OESTE = "grid.move.west";
+    private static final String MODO_ENERGIA_FINITA = "FINITE";
 
     private final GridParser parser = new GridParser();
 
@@ -87,6 +88,10 @@ public class EntornoGrid extends EntornoDBA {
         }
 
         return resultado;
+    }
+
+    public boolean esEnergiaFinita(Energia lectura) {
+        return lectura != null && MODO_ENERGIA_FINITA.equalsIgnoreCase(lectura.mode());
     }
 
     public boolean moverNorte() {

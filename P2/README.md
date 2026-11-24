@@ -53,7 +53,11 @@ com.mycompany.practica2modular
 │   ├── TermostatoParser.java    # Parseo de temperatura, límites y target
 │   ├── LimitesTermostato.java   # Record del intervalo [lower, upper]
 │   ├── EstrategiaTermostato.java# Regla de control (margen del 20 % y target)
-│   └── AgenteTermostato.java    # Agente JADE del termostato
+│   ├── VistaTermostato.java     # Instantánea inmutable de estado y muestras
+│   ├── AgenteTermostato.java    # Agente JADE del termostato
+│   └── ui/                      # Visor Swing en directo para el termostato
+│       ├── SesionVisorTermostato.java
+│       └── VisorTermostato.java
 └── grid/                        # Bloque Grid 2D
     ├── EntornoGrid.java         # Encapsula sensores/acciones de Grid 2D
     ├── GridParser.java          # Parseo de posición, obstáculos y energía
@@ -106,12 +110,13 @@ Si una ejecución queda activa tras una interrupción o error, puedes cerrarla e
 
 Si lo ejecutas sin argumentos (`./cerrar_run.sh`), te pedirá el `runId` por consola.
 
-## Visor Grid en directo
+## Visores en directo
 
 Desde `P2/`, con una sesión gráfica y la conexión habitual a DBA Lab:
 
 ```bash
+./run_P2.sh -- termostato-gui
 ./run_P2.sh -- grid-gui
 ```
 
-El visor empieza en el primer reto compatible, por orden de ID. Puedes añadir un ID para empezar en otro reto. Cuando termine la ejecución, pulsa **Siguiente reto** o la tecla **S** para abrir el siguiente en la misma ventana. La ventana muestra el mapa que el agente va descubriendo, el modo de navegación, el siguiente movimiento, los pasos y la energía. El resultado oficial queda visible al terminar. Cerrar la ventana deja que el agente termine su ejecución.
+Cada visor empieza en el primer reto compatible, por orden de ID. Puedes añadir un ID para empezar en otro reto. Cuando termine la ejecución, pulsa **Siguiente reto** o la tecla **S** para abrir el siguiente en la misma ventana. En Grid muestra el mapa que el agente va descubriendo, el modo de navegación, el siguiente movimiento, los pasos y la energía; en Termostato muestra el indicador térmico de la cámara respecto a los límites y el margen del 20 %, la evolución de temperatura por paso y el estado de la refrigeración. El resultado oficial queda visible al terminar. Cerrar la ventana deja que el agente termine su ejecución.

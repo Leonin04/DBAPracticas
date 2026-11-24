@@ -1,6 +1,7 @@
 package com.mycompany.practica2modular.core;
 
 import jade.core.Agent;
+import jade.core.behaviours.Behaviour;
 
 /**
  * Clase base abstracta para cualquier agente JADE de la Práctica 2.
@@ -16,7 +17,7 @@ public abstract class AgenteBaseDBA extends Agent {
             Long challengeIdPreferido = extraerChallengeIdArgumento();
 
             if (entorno.iniciar(challengeIdPreferido) && inicializarEntorno() && entorno.isActivo()) {
-                addBehaviour(new CicloControlBehaviour(this));
+                addBehaviour(crearComportamientoControl());
             } else {
                 doDelete();
             }
@@ -31,13 +32,6 @@ public abstract class AgenteBaseDBA extends Agent {
             getContainerController().kill();
         } catch (jade.wrapper.StaleProxyException e) {
             System.err.println("No se pudo cerrar el contenedor JADE: " + e.getMessage());
-        }
-    }
-
-    public void ejecutarTurno() {
-        ejecutarPasoControl();
-        if (!getEntorno().isActivo()) {
-            doDelete();
         }
     }
 
@@ -69,5 +63,5 @@ public abstract class AgenteBaseDBA extends Agent {
 
     protected abstract boolean inicializarEntorno();
 
-    protected abstract void ejecutarPasoControl();
+    protected abstract Behaviour crearComportamientoControl();
 }

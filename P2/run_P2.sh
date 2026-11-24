@@ -177,7 +177,7 @@ while [[ $# -gt 0 ]]; do
             exit 0
             ;;
         -h|--help)
-            echo "Uso: $0 [opciones] [-- [termostato|grid|grid-gui] [challengeId]]"
+            echo "Uso: $0 [opciones] [-- [termostato|termostato-gui|grid|grid-gui] [challengeId]]"
             exit 0
             ;;
         --)

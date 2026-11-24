@@ -1,5 +1,6 @@
 package com.mycompany.practica2modular.termostato;
 
+import com.mycompany.practica2modular.api.RetoInfo;
 import com.mycompany.practica2modular.core.EntornoDBA;
 import java.util.List;
 import java.util.Optional;
@@ -33,6 +34,12 @@ public class EntornoTermostato extends EntornoDBA {
     @Override
     protected List<String> getAccionesRequeridas() {
         return List.of(ACCION_ENCENDER, ACCION_APAGAR);
+    }
+
+    public boolean esCompatible(RetoInfo reto) {
+        return getTipoEntorno().equalsIgnoreCase(reto.environmentType())
+                && reto.sensorCodes().containsAll(getSensoresRequeridos())
+                && reto.actionCodes().containsAll(getAccionesRequeridas());
     }
 
     public Optional<LimitesTermostato> leerLimites() {

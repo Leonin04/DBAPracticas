@@ -80,7 +80,12 @@ public class DBALabParser {
      */
     public ControlRun parsearControl(String json) {
         JsonObject raiz = objetoRaiz(json);
-        JsonObject control = raiz.has("control") ? raiz.getAsJsonObject("control") : raiz;
+        JsonObject control;
+        if (raiz.has("control")) {
+            control = raiz.getAsJsonObject("control");
+        } else {
+            control = raiz;
+        }
         return new ControlRun(
                 control.get("runId").getAsString(),
                 control.get("runStatus").getAsString(),
