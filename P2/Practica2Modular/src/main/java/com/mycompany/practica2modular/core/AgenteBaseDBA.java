@@ -10,6 +10,7 @@ import jade.core.behaviours.Behaviour;
  */
 public abstract class AgenteBaseDBA extends Agent {
 
+    /** Inicia el entorno y, si queda activo, registra el comportamiento cíclico de control. */
     @Override
     protected final void setup() {
         try {
@@ -26,6 +27,7 @@ public abstract class AgenteBaseDBA extends Agent {
         }
     }
 
+    /** Cierra el contenedor JADE al finalizar la ejecución del agente. */
     @Override
     protected void takeDown() {
         try {
@@ -35,6 +37,7 @@ public abstract class AgenteBaseDBA extends Agent {
         }
     }
 
+    /** Registra el error, consulta el diagnóstico del run en DBA Lab y detiene el agente. */
     public void detenerPorError(RuntimeException error) {
         System.err.println("[" + getLocalName() + "] Agente detenido por error: " + error.getMessage());
         error.printStackTrace(System.err);
@@ -45,6 +48,7 @@ public abstract class AgenteBaseDBA extends Agent {
         doDelete();
     }
 
+    /** Extrae el ID de reto opcional pasado como primer argumento al lanzar el agente. */
     private Long extraerChallengeIdArgumento() {
         Long challengeId = null;
         Object[] args = getArguments();
@@ -59,9 +63,12 @@ public abstract class AgenteBaseDBA extends Agent {
         return challengeId;
     }
 
+    /** Devuelve el entorno específico asociado al agente. */
     protected abstract EntornoDBA getEntorno();
 
+    /** Realiza las lecturas iniciales necesarias antes de arrancar el bucle de control. */
     protected abstract boolean inicializarEntorno();
 
+    /** Crea el comportamiento JADE que ejecutará el ciclo Percepción-Decisión-Acción. */
     protected abstract Behaviour crearComportamientoControl();
 }

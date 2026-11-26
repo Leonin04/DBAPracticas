@@ -54,10 +54,12 @@ public abstract class EntornoDBA {
         }
     }
 
+    /** Devuelve el último estado de control recibido del servidor. */
     public ControlRun ultimoControl() {
         return ultimoControl;
     }
 
+    /** Indica si el run sigue activo según la última respuesta recibida. */
     public boolean isActivo() {
         return activo;
     }
@@ -93,6 +95,7 @@ public abstract class EntornoDBA {
         return seguir;
     }
 
+    /** Actualiza el estado interno del run a partir del bloque 'control' y avisa si terminó. */
     private boolean actualizarEstado(ControlRun control) {
         ultimoControl = control;
         if (control.isActivo()) {
@@ -124,9 +127,12 @@ public abstract class EntornoDBA {
         }
     }
 
+    /** Devuelve el identificador del tipo de entorno en DBA Lab (p. ej. GRID_2D o THERMOSTAT). */
     protected abstract String getTipoEntorno();
 
+    /** Devuelve la lista de códigos de sensores que el reto debe ofrecer. */
     protected abstract List<String> getSensoresRequeridos();
 
+    /** Devuelve la lista de códigos de acciones que el reto debe soportar. */
     protected abstract List<String> getAccionesRequeridas();
 }

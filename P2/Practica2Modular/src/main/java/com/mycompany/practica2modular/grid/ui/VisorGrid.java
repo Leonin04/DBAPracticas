@@ -1,7 +1,7 @@
 package com.mycompany.practica2modular.grid.ui;
 
-import com.mycompany.practica2modular.grid.Posicion;
-import com.mycompany.practica2modular.grid.VistaGrid;
+import com.mycompany.practica2modular.grid.modelo.Posicion;
+import com.mycompany.practica2modular.grid.modelo.VistaGrid;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Dimension;
@@ -87,6 +87,12 @@ final class VisorGrid {
         ventana.setVisible(true);
     }
 
+    void cerrarVentana() {
+        if (ventana.isDisplayable()) {
+            ventana.dispose();
+        }
+    }
+
     void iniciarReto(long id, int numero, int total) {
         reto.setText("Reto " + numero + " de " + total + "  ·  challengeId " + id);
         siguiente.setEnabled(false);
@@ -104,6 +110,7 @@ final class VisorGrid {
         estado.setText("Error · " + mensaje);
     }
 
+    /** Actualiza el resumen y repinta el tablero con la última instantánea recibida. */
     public void actualizar(VistaGrid vista) {
         SwingUtilities.invokeLater(() -> {
             if (ventana.isDisplayable()) {
@@ -180,6 +187,7 @@ final class VisorGrid {
             }
         }
 
+        /** Dibuja una celda del tablero con su color correspondiente y la marca de agente o meta. */
         private void dibujarCelda(Graphics2D g, Posicion posicion, int x, int y, int lado) {
             boolean agente = posicion.equals(vista.posicion());
             boolean meta = posicion.equals(vista.objetivo());

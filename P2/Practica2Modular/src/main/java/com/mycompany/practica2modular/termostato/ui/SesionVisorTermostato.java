@@ -3,9 +3,9 @@ package com.mycompany.practica2modular.termostato.ui;
 import com.mycompany.practica2modular.api.DBALabClient;
 import com.mycompany.practica2modular.api.DBALabParser;
 import com.mycompany.practica2modular.api.RetoInfo;
-import com.mycompany.practica2modular.termostato.AgenteTermostato;
-import com.mycompany.practica2modular.termostato.EntornoTermostato;
-import com.mycompany.practica2modular.termostato.VistaTermostato;
+import com.mycompany.practica2modular.termostato.agente.AgenteTermostato;
+import com.mycompany.practica2modular.termostato.entorno.EntornoTermostato;
+import com.mycompany.practica2modular.termostato.modelo.VistaTermostato;
 import jade.core.Profile;
 import jade.core.ProfileImpl;
 import jade.core.Runtime;
@@ -14,15 +14,19 @@ import jade.wrapper.StaleProxyException;
 import java.util.Comparator;
 import java.util.List;
 import javax.swing.SwingUtilities;
+import javax.swing.Timer;
 
 /** Reutiliza el contenedor JADE y crea un agente nuevo para cada reto del visor. */
 public final class SesionVisorTermostato implements AgenteTermostato.Observador {
+    private static final int RETRASO_CIERRE_MS = 15_000;
+
     private final List<Long> retos;
     private final AgentContainer contenedor;
     private final VisorTermostato visor;
     private int indice;
     private boolean ejecutando;
     private boolean cerrado;
+    private Timer temporizadorCierre;
 
     private SesionVisorTermostato(List<Long> retos, int indice, AgentContainer contenedor) {
         this.retos = retos;
@@ -31,6 +35,7 @@ public final class SesionVisorTermostato implements AgenteTermostato.Observador 
         this.visor = new VisorTermostato(this::siguiente, this::cerrar);
     }
 
+    /** Descubre los retos compatibles de Termostato, inicia JADE y abre la ventana del visor. */
     public static void abrir(Long id) throws Exception {
         EntornoTermostato entorno = new EntornoTermostato();
         var retos = new DBALabParser().parsearRetos(new DBALabClient().descubrirRetos()).stream()
@@ -66,7 +71,9 @@ public final class SesionVisorTermostato implements AgenteTermostato.Observador 
         }
     }
 
+    /** Crea y arranca un nuevo AgenteTermostato para el reto actual de la lista. */
     private void iniciar() {
+        cancelarCierreAutomatico();
         long id = retos.get(indice);
         visor.iniciarReto(id, indice + 1, retos.size());
         ejecutando = true;
@@ -89,15 +96,21 @@ public final class SesionVisorTermostato implements AgenteTermostato.Observador 
         SwingUtilities.invokeLater(this::finalizarReto);
     }
 
+    /** Marca el reto como terminado y habilita el avance al siguiente o programa el cierre. */
     private void finalizarReto() {
         ejecutando = false;
         if (cerrado) {
             cerrarContenedor();
         } else {
-            visor.habilitarSiguiente(indice + 1 < retos.size());
+            boolean hayMasRetos = indice + 1 < retos.size();
+            visor.habilitarSiguiente(hayMasRetos);
+            if (!hayMasRetos) {
+                programarCierreAutomatico();
+            }
         }
     }
 
+    /** Pasa al siguiente reto compatible cuando el actual ya ha finalizado. */
     private void siguiente() {
         if (!cerrado && !ejecutando && indice + 1 < retos.size()) {
             indice++;
@@ -105,10 +118,31 @@ public final class SesionVisorTermostato implements AgenteTermostato.Observador 
         }
     }
 
+    /** Gestiona el cierre de la ventana apagando JADE si no hay ningún agente activo. */
     private void cerrar() {
         cerrado = true;
+        cancelarCierreAutomatico();
         if (!ejecutando) {
             cerrarContenedor();
+        }
+    }
+
+    /** Programa el cierre automático de la ventana tras completar el último reto. */
+    private void programarCierreAutomatico() {
+        cancelarCierreAutomatico();
+        temporizadorCierre = new Timer(RETRASO_CIERRE_MS, evento -> {
+            if (!cerrado && !ejecutando) {
+                visor.cerrarVentana();
+            }
+        });
+        temporizadorCierre.setRepeats(false);
+        temporizadorCierre.start();
+    }
+
+    private void cancelarCierreAutomatico() {
+        if (temporizadorCierre != null) {
+            temporizadorCierre.stop();
+            temporizadorCierre = null;
         }
     }
 

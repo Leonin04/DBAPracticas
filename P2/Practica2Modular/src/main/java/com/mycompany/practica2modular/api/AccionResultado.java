@@ -5,6 +5,7 @@ package com.mycompany.practica2modular.api;
  */
 public record AccionResultado(String actionStatus, String reasonCode, ControlRun control) {
 
+    /** Indica si el servidor aceptó y aplicó la acción enviada. */
     public boolean isAplicada() {
         return "APPLIED".equalsIgnoreCase(actionStatus);
     }

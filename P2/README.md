@@ -46,30 +46,43 @@ com.mycompany.practica2modular
 │   └── AccionResultado.java     # Record con el resultado de una acción
 ├── core/                        # Núcleo JADE y sesión común reutilizable
 │   ├── EntornoDBA.java          # Ciclo de vida del run y abstracción de la API
-│   ├── AgenteBaseDBA.java       # Agente base JADE (desacoplado de la API)
-│   └── CicloControlBehaviour.java # Comportamiento cíclico de control
+│   └── AgenteBaseDBA.java       # Agente base JADE (desacoplado de la API)
 ├── termostato/                  # Bloque Termostato (completo)
-│   ├── EntornoTermostato.java   # Encapsula sensores/acciones del termostato
-│   ├── TermostatoParser.java    # Parseo de temperatura, límites y target
-│   ├── LimitesTermostato.java   # Record del intervalo [lower, upper]
-│   ├── EstrategiaTermostato.java# Regla de control (margen del 20 % y target)
-│   ├── VistaTermostato.java     # Instantánea inmutable de estado y muestras
-│   ├── AgenteTermostato.java    # Agente JADE del termostato
+│   ├── agente/                  # Agente JADE, comportamiento y estrategia
+│   │   ├── AgenteTermostato.java
+│   │   ├── ControlTermostatoBehaviour.java
+│   │   └── EstrategiaTermostato.java
+│   ├── entorno/                 # Encapsulación de sensores/acciones y parseo
+│   │   ├── EntornoTermostato.java
+│   │   └── TermostatoParser.java
+│   ├── modelo/                  # Tipos de dominio y vistas inmutables
+│   │   ├── LimitesTermostato.java
+│   │   └── VistaTermostato.java
 │   └── ui/                      # Visor Swing en directo para el termostato
 │       ├── SesionVisorTermostato.java
 │       └── VisorTermostato.java
 └── grid/                        # Bloque Grid 2D
-    ├── EntornoGrid.java         # Encapsula sensores/acciones de Grid 2D
-    ├── GridParser.java          # Parseo de posición, obstáculos y energía
-    ├── Posicion.java            # Record de coordenadas (x, y) y Manhattan
-    ├── ObstaculosAdyacentes.java# Record de bloqueo en N/E/S/O
-    ├── Energia.java             # Record de modo y energía restante
-    ├── DireccionGrid.java       # Enum cardinal (NORTE, ESTE, SUR, OESTE)
-    ├── MapaGrid.java            # Memoria de celdas visitadas y obstáculos
-    ├── EstrategiaGrid.java      # Interfaz de navegación
-    ├── EstrategiaHibridaGrid.java # Regla Bug0 y selección de fronteras
-    ├── BusquedaGrid.java        # BFS por celdas libres confirmadas
-    └── AgenteGrid.java          # Ciclo de percepción, decisión y acción
+    ├── agente/                  # Agente JADE, navegación, estrategias y memoria
+    │   ├── AgenteGrid.java
+    │   ├── NavegacionGridBehaviour.java
+    │   ├── EstrategiaGrid.java
+    │   ├── EstrategiaHibridaGrid.java
+    │   ├── BusquedaGrid.java
+    │   ├── ContactoGrid.java
+    │   ├── RutaGrid.java
+    │   └── MapaGrid.java
+    ├── entorno/                 # Encapsulación de sensores/acciones y parseo
+    │   ├── EntornoGrid.java
+    │   └── GridParser.java
+    ├── modelo/                  # Tipos de dominio y vistas inmutables
+    │   ├── Posicion.java
+    │   ├── DireccionGrid.java
+    │   ├── ObstaculosAdyacentes.java
+    │   ├── Energia.java
+    │   └── VistaGrid.java
+    └── ui/                      # Visor Swing en directo para Grid 2D
+        ├── SesionVisorGrid.java
+        └── VisorGrid.java
 ```
 
 ---

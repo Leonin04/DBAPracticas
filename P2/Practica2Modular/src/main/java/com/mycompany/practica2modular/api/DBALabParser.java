@@ -41,7 +41,7 @@ public class DBALabParser {
 
     /**
      * Busca un reto compatible con el tipo de entorno, sensores y acciones requeridos
-     * mediante búsqueda secuencial estructurada (sin múltiples returns ni breaks).
+     * mediante búsqueda secuencial estructurada.
      */
     public RetoInfo buscarRetoCompatible(
             String jsonRetos,
@@ -113,10 +113,12 @@ public class DBALabParser {
         return objetoRaiz(json).getAsJsonObject("value");
     }
 
+    /** Parsea una cadena JSON y devuelve su objeto raíz. */
     public static JsonObject objetoRaiz(String json) {
         return JsonParser.parseString(json).getAsJsonObject();
     }
 
+    /** Devuelve el texto de una clave del JSON, o null si no existe o es nula. */
     public static String textoOpcional(JsonObject objeto, String clave) {
         String texto = null;
         JsonElement valor = objeto.get(clave);
@@ -126,6 +128,7 @@ public class DBALabParser {
         return texto;
     }
 
+    /** Convierte un array JSON de cadenas en una lista inmutable de Java. */
     private static List<String> codigos(JsonArray valores) {
         List<String> resultado = new ArrayList<>();
         for (JsonElement valor : valores) {

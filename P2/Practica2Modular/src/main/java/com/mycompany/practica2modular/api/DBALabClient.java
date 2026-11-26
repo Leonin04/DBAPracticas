@@ -28,10 +28,12 @@ public class DBALabClient {
     private final String token;
     private final HttpClient cliente;
 
+    /** Crea el cliente cargando la URL y el token desde .env o las variables de entorno. */
     public DBALabClient() {
         this(obtenerConfiguracion("DBA_LAB_URL"), obtenerConfiguracion("DBA_TOKEN"));
     }
 
+    /** Crea el cliente validando y normalizando la URL base (/api/v1) y el token Bearer. */
     public DBALabClient(String url, String token) {
         if (url != null && !url.isBlank() && token != null && !token.isBlank()) {
             String base;
@@ -55,6 +57,7 @@ public class DBALabClient {
                 .build();
     }
 
+    /** Lee una clave de configuración desde el archivo .env o, en su defecto, del sistema. */
     private static String obtenerConfiguracion(String clave) {
         String resultado = null;
         File envFile = buscarArchivoEnv();
@@ -89,6 +92,7 @@ public class DBALabClient {
         return resultado;
     }
 
+    /** Busca el archivo .env en las rutas habituales del proyecto. */
     private static File buscarArchivoEnv() {
         File archivoEncontrado = null;
         int i = 0;
@@ -104,6 +108,7 @@ public class DBALabClient {
         return archivoEncontrado;
     }
 
+    /** Construye una petición HTTP GET autenticada hacia el endpoint indicado. */
     private HttpRequest crearPeticionGet(String endpoint) {
         return HttpRequest.newBuilder(URI.create(this.url + endpoint))
                 .timeout(Duration.ofSeconds(20))
@@ -112,6 +117,7 @@ public class DBALabClient {
                 .build();
     }
 
+    /** Construye una petición HTTP POST autenticada, con o sin cuerpo JSON. */
     private HttpRequest crearPeticionPost(String endpoint, String jsonBody) {
         HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(this.url + endpoint))
                 .timeout(Duration.ofSeconds(20))
@@ -125,6 +131,7 @@ public class DBALabClient {
         return builder.build();
     }
 
+    /** Envía la petición HTTP de forma síncrona y devuelve la respuesta como texto. */
     private HttpResponse<String> enviarPeticion(HttpRequest peticion) {
         HttpResponse<String> respuesta = null;
         try {
@@ -138,6 +145,7 @@ public class DBALabClient {
         return respuesta;
     }
 
+    /** Obtiene el listado JSON de retos disponibles en el servidor (GET /challenges). */
     public String descubrirRetos() {
         String cuerpoRespuesta = null;
         HttpRequest peticion = crearPeticionGet("/challenges");
@@ -150,6 +158,7 @@ public class DBALabClient {
         return cuerpoRespuesta;
     }
 
+    /** Inicia un nuevo run para el reto indicado (POST /runs). */
     public String iniciarRun(long challengeId) {
         String cuerpoRespuesta = null;
         JsonObject body = new JsonObject();
@@ -164,6 +173,7 @@ public class DBALabClient {
         return cuerpoRespuesta;
     }
 
+    /** Solicita la lectura de un sensor del run activo (POST /runs/{runId}/perceptions/{sensorId}). */
     public String consultarSensor(String runId, String sensorId) {
         String cuerpoRespuesta = null;
         HttpRequest peticion = crearPeticionPost("/runs/" + runId + "/perceptions/" + sensorId, null);
@@ -176,6 +186,7 @@ public class DBALabClient {
         return cuerpoRespuesta;
     }
 
+    /** Envía una acción al run activo (POST /runs/{runId}/actions). */
     public String ejecutarAccion(String runId, String actionCode) {
         String cuerpoRespuesta = null;
         JsonObject body = new JsonObject();
@@ -190,6 +201,7 @@ public class DBALabClient {
         return cuerpoRespuesta;
     }
 
+    /** Consulta el estado oficial de un run (GET /runs/{runId}). */
     public String consultarEstadoRun(String runId) {
         String cuerpoRespuesta = null;
         HttpRequest peticion = crearPeticionGet("/runs/" + runId);
@@ -202,6 +214,7 @@ public class DBALabClient {
         return cuerpoRespuesta;
     }
 
+    /** Solicita el cierre expreso de un run activo (POST /runs/{runId}/close). */
     public String cerrarRun(String runId) {
         String cuerpoRespuesta = null;
         HttpRequest peticion = crearPeticionPost("/runs/" + runId + "/close", null);
@@ -214,6 +227,7 @@ public class DBALabClient {
         return cuerpoRespuesta;
     }
 
+    /** Consulta la última acción registrada en el run (GET /runs/{runId}/actions/last). */
     public String consultarUltimaAccion(String runId) {
         String cuerpoRespuesta = null;
         HttpRequest peticion = crearPeticionGet("/runs/" + runId + "/actions/last");

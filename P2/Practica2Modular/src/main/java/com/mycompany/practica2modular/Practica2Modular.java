@@ -1,8 +1,8 @@
 package com.mycompany.practica2modular;
 
-import com.mycompany.practica2modular.grid.AgenteGrid;
+import com.mycompany.practica2modular.grid.agente.AgenteGrid;
 import com.mycompany.practica2modular.grid.ui.SesionVisorGrid;
-import com.mycompany.practica2modular.termostato.AgenteTermostato;
+import com.mycompany.practica2modular.termostato.agente.AgenteTermostato;
 import com.mycompany.practica2modular.termostato.ui.SesionVisorTermostato;
 import jade.core.Profile;
 import jade.core.ProfileImpl;
@@ -16,6 +16,7 @@ import java.util.Scanner;
  */
 public class Practica2Modular {
 
+    /** Arranca el visor gráfico o el contenedor JADE con el agente seleccionado. */
     public static void main(String[] args) throws Exception {
         String modo;
         Object[] argumentosAgente = null;
@@ -27,25 +28,7 @@ public class Practica2Modular {
             }
         } else {
             Scanner scanner = new Scanner(System.in);
-            System.out.println("Selecciona el agente a lanzar:");
-            System.out.println("  1. Termostato");
-            System.out.println("  2. Termostato con visor");
-            System.out.println("  3. Grid 2D");
-            System.out.println("  4. Grid 2D con visor");
-            System.out.print("Opción: ");
-            String opcion = scanner.nextLine().trim();
-
-            if ("4".equals(opcion) || "grid-gui".equalsIgnoreCase(opcion)) {
-                modo = "grid-gui";
-            } else if ("3".equals(opcion) || "grid".equalsIgnoreCase(opcion)) {
-                modo = "grid";
-            } else if ("2".equals(opcion) || "termostato-gui".equalsIgnoreCase(opcion)) {
-                modo = "termostato-gui";
-            } else if ("1".equals(opcion) || "termostato".equalsIgnoreCase(opcion)) {
-                modo = "termostato";
-            } else {
-                throw new IllegalArgumentException("Opción no válida: " + opcion);
-            }
+            modo = seleccionarModoInteractivo(scanner);
 
             System.out.print("ID del reto (pulsa Enter para usar el primero compatible): ");
             String idReto = scanner.nextLine().trim();
@@ -88,6 +71,54 @@ public class Practica2Modular {
         }
     }
 
+    /** Pide al usuario por consola qué agente lanzar y si quiere abrirlo con visor gráfico. */
+    private static String seleccionarModoInteractivo(Scanner scanner) {
+        System.out.println("Selecciona el agente a lanzar:");
+        System.out.println("  1. Termostato");
+        System.out.println("  2. Grid 2D");
+        System.out.print("Opción: ");
+        String opcionAgente = scanner.nextLine().trim();
+
+        String agenteBase;
+        String etiquetaAgente;
+        if ("1".equals(opcionAgente) || "termostato".equalsIgnoreCase(opcionAgente)) {
+            agenteBase = "termostato";
+            etiquetaAgente = "Termostato";
+        } else if ("2".equals(opcionAgente) || "grid".equalsIgnoreCase(opcionAgente)) {
+            agenteBase = "grid";
+            etiquetaAgente = "Grid 2D";
+        } else {
+            throw new IllegalArgumentException("Opción no válida: " + opcionAgente);
+        }
+
+        System.out.println("Selecciona el modo de ejecución (" + etiquetaAgente + "):");
+        System.out.println("  1. Sin GUI");
+        System.out.println("  2. Con GUI");
+        System.out.print("Opción: ");
+        String opcionGui = scanner.nextLine().trim();
+
+        boolean conGui;
+        if ("1".equals(opcionGui) || "sin gui".equalsIgnoreCase(opcionGui)
+                || "sin-gui".equalsIgnoreCase(opcionGui) || "consola".equalsIgnoreCase(opcionGui)) {
+            conGui = false;
+        } else if ("2".equals(opcionGui) || "con gui".equalsIgnoreCase(opcionGui)
+                || "con-gui".equalsIgnoreCase(opcionGui) || "gui".equalsIgnoreCase(opcionGui)
+                || "visor".equalsIgnoreCase(opcionGui)) {
+            conGui = true;
+        } else {
+            throw new IllegalArgumentException("Opción no válida: " + opcionGui);
+        }
+
+        String modo;
+        if (conGui) {
+            modo = agenteBase + "-gui";
+        } else {
+            modo = agenteBase;
+        }
+        return modo;
+    }
+
+    /** Convierte el primer argumento recibido en el ID numérico del reto, o null si no se indicó. */
     private static Long extraerIdReto(Object[] argumentosAgente) {
         Long id = null;
         if (argumentosAgente != null) {

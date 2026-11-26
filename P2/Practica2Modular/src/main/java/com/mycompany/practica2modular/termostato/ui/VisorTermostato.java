@@ -1,8 +1,8 @@
 package com.mycompany.practica2modular.termostato.ui;
 
-import com.mycompany.practica2modular.termostato.EstrategiaTermostato;
-import com.mycompany.practica2modular.termostato.LimitesTermostato;
-import com.mycompany.practica2modular.termostato.VistaTermostato;
+import com.mycompany.practica2modular.termostato.agente.EstrategiaTermostato;
+import com.mycompany.practica2modular.termostato.modelo.LimitesTermostato;
+import com.mycompany.practica2modular.termostato.modelo.VistaTermostato;
 import java.awt.BasicStroke;
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -98,6 +98,12 @@ final class VisorTermostato {
         ventana.setVisible(true);
     }
 
+    void cerrarVentana() {
+        if (ventana.isDisplayable()) {
+            ventana.dispose();
+        }
+    }
+
     void iniciarReto(long id, int numero, int total) {
         reto.setText("Reto " + id + "  ·  " + numero + " de " + total);
         siguiente.setEnabled(false);
@@ -115,6 +121,7 @@ final class VisorTermostato {
         estado.setText("Error · " + mensaje);
     }
 
+    /** Actualiza los indicadores y repinta la gráfica con la última instantánea recibida. */
     public void actualizar(VistaTermostato vista) {
         SwingUtilities.invokeLater(() -> {
             if (ventana.isDisplayable()) {
@@ -222,6 +229,7 @@ final class VisorTermostato {
             }
         }
 
+        /** Dibuja el termómetro vertical de la cámara con límites, margen del 20 %, objetivo y lectura actual. */
         private void dibujarTarjetaCamara(Graphics2D g, int x, int y, int ancho, int alto,
                 int yTop, int yBottom, double minEscala, double maxEscala) {
             g.setColor(PANEL);
@@ -304,6 +312,7 @@ final class VisorTermostato {
             g.drawString(textoEstado, x + (ancho - fmEstado.stringWidth(textoEstado)) / 2, yBottom + 42);
         }
 
+        /** Dibuja la gráfica de evolución de la temperatura paso a paso con sus líneas de referencia. */
         private void dibujarTarjetaEvolucion(Graphics2D g, int x, int y, int ancho, int alto,
                 int yTop, int yBottom, double minEscala, double maxEscala) {
             g.setColor(PANEL);
