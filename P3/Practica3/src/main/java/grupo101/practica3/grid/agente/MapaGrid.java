@@ -1,0 +1,75 @@
+package grupo101.practica3.grid.agente;
+
+import grupo101.practica3.grid.modelo.DireccionGrid;
+import grupo101.practica3.grid.modelo.ObstaculosAdyacentes;
+import grupo101.practica3.grid.modelo.Posicion;
+import grupo101.practica3.grid.modelo.VistaGrid;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+
+/** Memoria de las celdas confirmadas por las percepciones de un run. */
+public class MapaGrid {
+    private final Map<Posicion, Integer> visitas = new HashMap<>();
+    private final Set<Posicion> libres = new HashSet<>();
+    private final Set<Posicion> obstaculos = new HashSet<>();
+
+    /** Registra una visita en la celda actual y marca sus 4 vecinas como libres u obstáculos. */
+    public void registrarPaso(Posicion actual, ObstaculosAdyacentes adyacentes) {
+        visitas.merge(actual, 1, Integer::sum);
+        libres.add(actual);
+        for (DireccionGrid direccion : DireccionGrid.values()) {
+            Posicion vecina = direccion.desde(actual);
+            if (adyacentes.bloquea(direccion)) {
+                obstaculos.add(vecina);
+            } else {
+                libres.add(vecina);
+            }
+        }
+    }
+
+    /** Devuelve cuántas veces ha pasado el agente por la posición indicada. */
+    public int getVisitas(Posicion posicion) {
+        return visitas.getOrDefault(posicion, 0);
+    }
+
+    /** Indica si la posición está confirmada como obstáculo. */
+    public boolean esObstaculo(Posicion posicion) {
+        return obstaculos.contains(posicion);
+    }
+
+    /** Indica si la posición está confirmada como transitable. */
+    public boolean esLibre(Posicion posicion) {
+        return libres.contains(posicion);
+    }
+
+    /** Indica si una celda libre linda con al menos una celda aún desconocida. */
+    public boolean esFrontera(Posicion posicion) {
+        boolean frontera = false;
+        if (esLibre(posicion)) {
+            DireccionGrid[] direcciones = DireccionGrid.values();
+            int i = 0;
+            while (i < direcciones.length && !frontera) {
+                Posicion vecina = direcciones[i].desde(posicion);
+                if (!esLibre(vecina) && !esObstaculo(vecina)) {
+                    frontera = true;
+                }
+                i++;
+            }
+        }
+        return frontera;
+    }
+
+    /** Construye una instantánea inmutable del mapa y del estado actual para el visor. */
+    VistaGrid vista(Posicion actual, Posicion objetivo, int movimientos, Integer energia,
+            DireccionGrid siguiente, String modo, String estado) {
+        return new VistaGrid(actual, objetivo, libres, obstaculos, visitas.keySet(),
+                movimientos, energia, siguiente, modo, estado);
+    }
+
+    /** Devuelve el número total de celdas descubiertas (libres más obstáculos). */
+    int celdasConocidas() {
+        return libres.size() + obstaculos.size();
+    }
+}
