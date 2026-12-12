@@ -3,9 +3,14 @@ package grupo101.practica3.api;
 import com.google.gson.JsonObject;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -24,6 +29,7 @@ public class ApiLayerTest {
         probarParseoControlYAccion();
         probarParseoErrores();
         probarClienteHttpYRecuperacion();
+        probarRecuperacionCorteKeepAlive();
         System.out.println("[OK] Todas las pruebas de la capa api/ han pasado correctamente.");
     }
 
@@ -213,6 +219,99 @@ public class ApiLayerTest {
         } finally {
             servidor.stop(0);
         }
+    }
+
+    /**
+     * Simula el cierre abrupto de una conexión keep-alive (EOF sin cabeceras HTTP) tanto en lectura
+     * de sensor como en ejecución segura de acción, verificando que DBALabClient se recupera.
+     */
+    private static void probarRecuperacionCorteKeepAlive() throws Exception {
+        AtomicInteger peticionesSensor = new AtomicInteger(0);
+        AtomicInteger peticionesAccion = new AtomicInteger(0);
+
+        try (ServerSocket server = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))) {
+            Thread hiloServidor = new Thread(() -> atenderCortesTcp(server, peticionesSensor, peticionesAccion));
+            hiloServidor.setDaemon(true);
+            hiloServidor.start();
+
+            String baseUrl = "http://127.0.0.1:" + server.getLocalPort();
+            DBALabClient client = new DBALabClient(baseUrl, TOKEN_PRUEBA);
+
+            String lectura = client.consultarSensor("run-eof", "102", "grid.bumpers");
+            asegurar(lectura.contains("\"east\":false"), "Debe reintentar el sensor tras EOF sin respuesta");
+            asegurar(peticionesSensor.get() == 2, "Debe haber enviado 2 peticiones de sensor tras 1 EOF");
+
+            AccionResultado mov = client.ejecutarAccionSegura("run-eof", "102", "grid.move.east", null, 10L);
+            asegurar(mov.isAplicada() && Long.valueOf(11L).equals(mov.actionId()),
+                    "Debe comprobar /actions/last y reintentar la acción tras 1 EOF");
+            asegurar(peticionesAccion.get() == 2, "Debe haber enviado 2 POST de acción tras 1 EOF");
+        }
+    }
+
+    /** Servidor TCP mínimo que cierra la primera petición de sensor y de acción sin cabeceras HTTP. */
+    private static void atenderCortesTcp(
+            ServerSocket server,
+            AtomicInteger peticionesSensor,
+            AtomicInteger peticionesAccion) {
+
+        boolean seguir = true;
+        while (seguir && !server.isClosed()) {
+            try (Socket socket = server.accept()) {
+                BufferedReader in = new BufferedReader(
+                        new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
+                String primeraLinea = in.readLine();
+                String linea = primeraLinea;
+                int contentLength = 0;
+
+                while (linea != null && !linea.isEmpty()) {
+                    if (linea.toLowerCase().startsWith("content-length:")) {
+                        contentLength = Integer.parseInt(linea.substring("content-length:".length()).trim());
+                    }
+                    linea = in.readLine();
+                }
+                for (int i = 0; i < contentLength; i++) {
+                    in.read();
+                }
+
+                if (primeraLinea != null && primeraLinea.contains("/perceptions/grid.bumpers")) {
+                    if (peticionesSensor.incrementAndGet() == 1) {
+                        socket.close();
+                    } else {
+                        escribirHttp(socket, 200, """
+                                {"sensorId":"grid.bumpers","value":{"north":false,"east":false,"south":false,"west":false},
+                                 "control":{"runId":"run-eof","runStatus":"ACTIVE","reasonCode":null}}
+                                """);
+                    }
+                } else if (primeraLinea != null && primeraLinea.contains("/actions/last")) {
+                    escribirHttp(socket, 404, "{\"code\":\"NOT_FOUND\",\"message\":\"Sin acciones posteriores\"}");
+                } else if (primeraLinea != null && primeraLinea.contains("/actions")) {
+                    if (peticionesAccion.incrementAndGet() == 1) {
+                        socket.close();
+                    } else {
+                        escribirHttp(socket, 200, """
+                                {"actionId":11,"actionStatus":"APPLIED","reasonCode":null,
+                                 "input":{"actionCode":"grid.move.east"},
+                                 "control":{"runId":"run-eof","runStatus":"ACTIVE","reasonCode":null}}
+                                """);
+                    }
+                }
+            } catch (IOException ignored) {
+                seguir = false;
+            }
+        }
+    }
+
+    /** Escribe una respuesta HTTP/1.1 Connection: close sobre un socket TCP. */
+    private static void escribirHttp(Socket socket, int status, String json) throws IOException {
+        byte[] body = json.getBytes(StandardCharsets.UTF_8);
+        String headers = "HTTP/1.1 " + status + " OK\r\n"
+                + "Content-Type: application/json\r\n"
+                + "Content-Length: " + body.length + "\r\n"
+                + "Connection: close\r\n\r\n";
+        OutputStream out = socket.getOutputStream();
+        out.write(headers.getBytes(StandardCharsets.UTF_8));
+        out.write(body);
+        out.flush();
     }
 
     /** Router mínimo del servidor mock local para probar los endpoints de P3. */

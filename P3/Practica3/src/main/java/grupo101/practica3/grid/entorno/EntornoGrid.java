@@ -1,5 +1,7 @@
 package grupo101.practica3.grid.entorno;
 
+import grupo101.practica3.api.AccionResultado;
+import grupo101.practica3.api.ParticipanteInfo;
 import grupo101.practica3.api.RetoInfo;
 import grupo101.practica3.core.EntornoDBA;
 import grupo101.practica3.grid.modelo.DireccionGrid;
@@ -12,18 +14,20 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Representa el entorno Grid 2D frente a DBA Lab.
- * Encapsula todos los identificadores de sensores, acciones y el parseo de respuestas
- * para que AgenteGrid desconozca por completo los comandos de la API.
+ * Representa el entorno Grid 2D del agente Buscador (rol PRINCIPAL) frente a DBA Lab.
+ * Encapsula los identificadores de sensores, acciones de movimiento y parseo de respuestas.
  */
 public class EntornoGrid extends EntornoDBA {
 
-    private static final String TIPO_ENTORNO = "GRID_2D";
+    public static final String ROL_PRINCIPAL = "PRINCIPAL";
+    public static final String ROL_SANTA = "SANTA";
+    public static final String ROL_RUDOLPH = "RUDOLPH";
+
     private static final String SENSOR_POSICION = "grid.position";
     private static final String SENSOR_OBSTACULOS = "grid.bumpers";
-    private static final String SENSOR_TARGET = "grid.target";
     private static final String SENSOR_ENERGIA = "grid.energy";
     private static final String MODO_ENERGIA_FINITA = "FINITE";
+    private static final String MODO_ENERGIA_ILIMITADA = "UNLIMITED";
 
     private static final Map<DireccionGrid, String> ACCIONES_MOVIMIENTO = Map.of(
             DireccionGrid.NORTE, "grid.move.north",
@@ -33,15 +37,22 @@ public class EntornoGrid extends EntornoDBA {
     );
 
     private final GridParser parser = new GridParser();
+    private boolean energiaIlimitadaConfirmada;
 
     @Override
-    protected String getTipoEntorno() {
-        return TIPO_ENTORNO;
+    public void vincularRun(String runId) {
+        super.vincularRun(runId);
+        this.energiaIlimitadaConfirmada = false;
+    }
+
+    @Override
+    protected String getRoleCode() {
+        return ROL_PRINCIPAL;
     }
 
     @Override
     protected List<String> getSensoresRequeridos() {
-        return List.of(SENSOR_POSICION, SENSOR_OBSTACULOS, SENSOR_TARGET, SENSOR_ENERGIA);
+        return List.of(SENSOR_POSICION, SENSOR_OBSTACULOS);
     }
 
     @Override
@@ -51,29 +62,33 @@ public class EntornoGrid extends EntornoDBA {
                 .toList();
     }
 
-    /** Comprueba si un reto ofrece el tipo, sensores y acciones necesarios para Grid 2D. */
+    /** Comprueba si un reto corresponde a RESCUE en GRID_2D y ofrece los roles y capacidades requeridos. */
     public boolean esCompatible(RetoInfo reto) {
-        return getTipoEntorno().equalsIgnoreCase(reto.environmentType())
-                && reto.sensorCodes().containsAll(getSensoresRequeridos())
-                && reto.actionCodes().containsAll(getAccionesRequeridas());
+        boolean compatible = false;
+
+        if (reto != null && reto.esRescate()) {
+            if (reto.agents().isEmpty()) {
+                compatible = true;
+            } else if (reto.tieneRoles(List.of(ROL_SANTA, ROL_PRINCIPAL, ROL_RUDOLPH))) {
+                ParticipanteInfo principal = reto.obtenerParticipante(ROL_PRINCIPAL);
+                compatible = principal.sensorCodes().containsAll(getSensoresRequeridos())
+                        && principal.actionCodes().containsAll(getAccionesRequeridas());
+            }
+        }
+
+        return compatible;
     }
 
-    /** Consulta la posición actual (x, y) del agente en el tablero. */
+    /** Indica si el participante PRINCIPAL dispone del sensor de energía en el reto configurado. */
+    public boolean tieneSensorEnergia() {
+        ParticipanteInfo participante = getParticipante();
+        return participante != null && participante.tieneSensor(SENSOR_ENERGIA);
+    }
+
+    /** Consulta la posición actual (x, y) del agente Buscador en el tablero. */
     public Optional<Posicion> leerPosicion() {
         Optional<Posicion> resultado = Optional.empty();
         Optional<String> lectura = leerSensorActivo(SENSOR_POSICION);
-
-        if (lectura.isPresent()) {
-            resultado = Optional.of(parser.parsearPosicion(lectura.get()));
-        }
-
-        return resultado;
-    }
-
-    /** Consulta las coordenadas (x, y) de la meta del reto. */
-    public Optional<Posicion> leerObjetivo() {
-        Optional<Posicion> resultado = Optional.empty();
-        Optional<String> lectura = leerSensorActivo(SENSOR_TARGET);
 
         if (lectura.isPresent()) {
             resultado = Optional.of(parser.parsearPosicion(lectura.get()));
@@ -94,25 +109,37 @@ public class EntornoGrid extends EntornoDBA {
         return resultado;
     }
 
-    /** Consulta el modo de energía y los movimientos restantes del agente. */
+    /**
+     * Consulta el modo de energía y los movimientos restantes si el reto declara {@code grid.energy}
+     * y no se ha confirmado aún que sea ilimitada; en caso contrario devuelve energía ilimitada sin HTTP.
+     */
     public Optional<Energia> leerEnergia() {
-        Optional<Energia> resultado = Optional.empty();
-        Optional<String> lectura = leerSensorActivo(SENSOR_ENERGIA);
+        Optional<Energia> resultado;
 
-        if (lectura.isPresent()) {
-            resultado = Optional.of(parser.parsearEnergia(lectura.get()));
+        if (!tieneSensorEnergia() || energiaIlimitadaConfirmada) {
+            resultado = Optional.of(new Energia(MODO_ENERGIA_ILIMITADA, -1));
+        } else {
+            resultado = Optional.empty();
+            Optional<String> lectura = leerSensorActivo(SENSOR_ENERGIA);
+            if (lectura.isPresent()) {
+                Energia energia = parser.parsearEnergia(lectura.get());
+                if (!esEnergiaFinita(energia)) {
+                    energiaIlimitadaConfirmada = true;
+                }
+                resultado = Optional.of(energia);
+            }
         }
 
         return resultado;
     }
 
-    /** Indica si el reto actual tiene un límite finito de energía. */
+    /** Indica si la lectura corresponde a un reto con límite finito de energía. */
     public boolean esEnergiaFinita(Energia lectura) {
         return lectura != null && MODO_ENERGIA_FINITA.equalsIgnoreCase(lectura.mode());
     }
 
     /** Traduce la dirección cardinal a su código de acción en la API y ejecuta el movimiento. */
-    public boolean mover(DireccionGrid direccion) {
+    public AccionResultado mover(DireccionGrid direccion) {
         if (direccion == null || !ACCIONES_MOVIMIENTO.containsKey(direccion)) {
             throw new IllegalArgumentException("Dirección no soportada: " + direccion);
         }

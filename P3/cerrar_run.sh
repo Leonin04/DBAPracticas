@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Script para cerrar manualmente un run activo en DBA Lab (DBA - Práctica 2)
+# Script para cerrar manualmente un run activo en DBA Lab (DBA - Práctica 3)
 # Uso: ./cerrar_run.sh [runId]
 # ==============================================================================
 
@@ -16,7 +16,7 @@ SCRIPT_DIR="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # Buscar archivo .env
 ENV_FILE=""
-for candidato in "$SCRIPT_DIR/.env" "$SCRIPT_DIR/Practica2Modular/.env" "$SCRIPT_DIR/../.env"; do
+for candidato in "$SCRIPT_DIR/.env" "$SCRIPT_DIR/Practica3/.env" "$SCRIPT_DIR/../.env"; do
     if [ -f "$candidato" ]; then
         ENV_FILE="$candidato"
         break
@@ -24,7 +24,7 @@ for candidato in "$SCRIPT_DIR/.env" "$SCRIPT_DIR/Practica2Modular/.env" "$SCRIPT
 done
 
 if [ -z "$ENV_FILE" ]; then
-    echo -e "${RED}[ERROR] No se encontró el archivo .env en P2/.${NC}" >&2
+    echo -e "${RED}[ERROR] No se encontró el archivo .env en P3/.${NC}" >&2
     exit 1
 fi
 

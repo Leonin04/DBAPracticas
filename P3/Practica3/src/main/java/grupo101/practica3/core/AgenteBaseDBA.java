@@ -1,43 +1,55 @@
 package grupo101.practica3.core;
 
+import grupo101.practica3.grid.ui.ObservadorRescate;
+import grupo101.practica3.protocolo.MensajeroACL;
 import jade.core.Agent;
-import jade.core.behaviours.Behaviour;
 
 /**
- * Clase base abstracta para cualquier agente JADE de la Práctica 2.
- * Gestiona únicamente el ciclo de vida JADE y delega toda la interacción
- * con DBA Lab en su EntornoDBA asociado.
+ * Clase base común para los cuatro agentes JADE de la Práctica 3.
+ * Prepara la configuración, el {@link MensajeroACL}, el {@link ObservadorRescate} opcional
+ * y, en los agentes con acceso a DBA Lab, su {@link EntornoDBA}.
  */
 public abstract class AgenteBaseDBA extends Agent {
 
-    /** Inicia el entorno y, si queda activo, registra el comportamiento cíclico de control. */
+    private ConfiguracionAgente configuracion;
+    private MensajeroACL mensajero;
+    private ObservadorRescate observador;
+
+    /** Inicializa la configuración, la mensajería FIPA y el entorno opcional del agente. */
     @Override
     protected final void setup() {
         try {
-            EntornoDBA entorno = getEntorno();
-            Long challengeIdPreferido = extraerChallengeIdArgumento();
+            configuracion = extraerConfiguracionArgumento();
+            observador = configuracion.observador();
+            mensajero = new MensajeroACL(this, observador);
 
-            if (entorno.iniciar(challengeIdPreferido) && inicializarEntorno() && entorno.isActivo()) {
-                addBehaviour(crearComportamientoControl());
-            } else {
-                doDelete();
+            EntornoDBA entorno = getEntorno();
+            if (entorno != null && configuracion.reto() != null) {
+                entorno.configurar(configuracion.reto(), configuracion.cliente());
             }
+
+            iniciarAgente();
         } catch (RuntimeException e) {
             detenerPorError(e);
         }
     }
 
-    /** Cierra el contenedor JADE al finalizar la ejecución del agente. */
+    /**
+     * Finaliza el agente sin cerrar el contenedor JADE salvo que esté marcado como
+     * coordinador de cierre.
+     */
     @Override
     protected void takeDown() {
-        try {
-            getContainerController().kill();
-        } catch (jade.wrapper.StaleProxyException e) {
-            System.err.println("No se pudo cerrar el contenedor JADE: " + e.getMessage());
+        if (configuracion != null && configuracion.cerrarContenedorAlTerminar()) {
+            if (observador != null) {
+                observador.terminado();
+            } else {
+                cerrarContenedorSeguro();
+            }
         }
     }
 
-    /** Registra el error, consulta el diagnóstico del run en DBA Lab y detiene el agente. */
+    /** Registra el error, consulta el diagnóstico del run en DBA Lab si aplica y detiene el agente. */
     public void detenerPorError(RuntimeException error) {
         System.err.println("[" + getLocalName() + "] Agente detenido por error: " + error.getMessage());
         error.printStackTrace(System.err);
@@ -48,27 +60,49 @@ public abstract class AgenteBaseDBA extends Agent {
         doDelete();
     }
 
-    /** Extrae el ID de reto opcional pasado como primer argumento al lanzar el agente. */
-    private Long extraerChallengeIdArgumento() {
-        Long challengeId = null;
-        Object[] args = getArguments();
-
-        if (args != null && args.length > 0 && args[0] != null) {
-            String valor = args[0].toString().trim();
-            if (!valor.isEmpty()) {
-                challengeId = Long.parseLong(valor);
-            }
-        }
-
-        return challengeId;
+    /** Devuelve la configuración recibida al arrancar el agente. */
+    protected ConfiguracionAgente getConfiguracion() {
+        return configuracion;
     }
 
-    /** Devuelve el entorno específico asociado al agente. */
-    protected abstract EntornoDBA getEntorno();
+    /** Devuelve la fachada de mensajería FIPA asociada a este agente. */
+    protected MensajeroACL getMensajero() {
+        return mensajero;
+    }
 
-    /** Realiza las lecturas iniciales necesarias antes de arrancar el bucle de control. */
-    protected abstract boolean inicializarEntorno();
+    /** Devuelve el observador UI opcional asociado a este agente (puede ser null). */
+    protected ObservadorRescate getObservador() {
+        return observador;
+    }
 
-    /** Crea el comportamiento JADE que ejecutará el ciclo Percepción-Decisión-Acción. */
-    protected abstract Behaviour crearComportamientoControl();
+    /**
+     * Devuelve el entorno DBA Lab del agente, o null si no interactúa con el laboratorio (p. ej. Elfo).
+     */
+    protected EntornoDBA getEntorno() {
+        return null;
+    }
+
+    /** Registra los comportamientos JADE específicos del agente tras inicializar configuración y entorno. */
+    protected abstract void iniciarAgente();
+
+    /** Extrae la {@link ConfiguracionAgente} del primer argumento JADE o devuelve una vacía. */
+    private ConfiguracionAgente extraerConfiguracionArgumento() {
+        ConfiguracionAgente resultado = new ConfiguracionAgente(null, null, null, false);
+        Object[] args = getArguments();
+
+        if (args != null && args.length > 0 && args[0] instanceof ConfiguracionAgente cfg) {
+            resultado = cfg;
+        }
+
+        return resultado;
+    }
+
+    /** Cierra el contenedor JADE en modo consola capturando excepciones de parada. */
+    private void cerrarContenedorSeguro() {
+        try {
+            getContainerController().kill();
+        } catch (jade.wrapper.StaleProxyException e) {
+            System.err.println("No se pudo cerrar el contenedor JADE: " + e.getMessage());
+        }
+    }
 }

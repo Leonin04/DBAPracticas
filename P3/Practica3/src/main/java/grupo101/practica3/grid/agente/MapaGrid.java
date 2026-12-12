@@ -3,14 +3,17 @@ package grupo101.practica3.grid.agente;
 import grupo101.practica3.grid.modelo.DireccionGrid;
 import grupo101.practica3.grid.modelo.ObstaculosAdyacentes;
 import grupo101.practica3.grid.modelo.Posicion;
+import grupo101.practica3.grid.modelo.TipoObjetivo;
 import grupo101.practica3.grid.modelo.VistaGrid;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 /** Memoria de las celdas confirmadas por las percepciones de un run. */
 public class MapaGrid {
+
     private final Map<Posicion, Integer> visitas = new HashMap<>();
     private final Set<Posicion> libres = new HashSet<>();
     private final Set<Posicion> obstaculos = new HashSet<>();
@@ -61,15 +64,24 @@ public class MapaGrid {
         return frontera;
     }
 
-    /** Construye una instantánea inmutable del mapa y del estado actual para el visor. */
-    VistaGrid vista(Posicion actual, Posicion objetivo, int movimientos, Integer energia,
+    /** Construye una instantánea simple del mapa para compatibilidad con vistas básicas. */
+    public VistaGrid vista(Posicion actual, Posicion objetivo, int movimientos, Integer energia,
             DireccionGrid siguiente, String modo, String estado) {
         return new VistaGrid(actual, objetivo, libres, obstaculos, visitas.keySet(),
                 movimientos, energia, siguiente, modo, estado);
     }
 
+    /** Construye una instantánea completa del mapa y progreso de rescate para la UI de P3. */
+    public VistaGrid vista(Posicion actual, Posicion objetivo, TipoObjetivo tipoObjetivo,
+            Integer idObjetivo, List<Posicion> renosRecogidos, int movimientos, Integer energia,
+            DireccionGrid siguiente, String modo, String fase, String runId, String estado) {
+        return new VistaGrid(actual, objetivo, tipoObjetivo, idObjetivo, renosRecogidos,
+                libres, obstaculos, visitas.keySet(), movimientos, energia, siguiente, modo,
+                fase, runId, estado);
+    }
+
     /** Devuelve el número total de celdas descubiertas (libres más obstáculos). */
-    int celdasConocidas() {
+    public int celdasConocidas() {
         return libres.size() + obstaculos.size();
     }
 }

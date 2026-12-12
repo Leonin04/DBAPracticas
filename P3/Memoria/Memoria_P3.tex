@@ -1,0 +1,267 @@
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-noquoting]{babel}
+\usepackage[top=1.65cm,bottom=1.65cm,left=1.65cm,right=1.65cm]{geometry}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{caption}
+\usepackage{tikz}
+\usepackage{hyperref}
+
+\usetikzlibrary{arrows.meta,positioning,babel}
+
+\definecolor{ugrgreen}{HTML}{4C8C2B}
+\definecolor{slate}{HTML}{0F172A}
+\definecolor{muted}{HTML}{475569}
+\definecolor{softbg}{HTML}{F8FAFC}
+\definecolor{bordergray}{HTML}{CBD5E1}
+\definecolor{accentblue}{HTML}{1D4ED8}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=slate,
+    urlcolor=accentblue,
+    pdftitle={Memoria Práctica 3 - Comunicación entre agentes},
+    pdfauthor={Grupo 101}
+}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.38em}
+\setlist[itemize]{leftmargin=1.25em, itemsep=0.2em, topsep=0.15em}
+\captionsetup{font=small, labelfont=bf, skip=4pt}
+
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0.4pt}
+\fancyhead[L]{\small\color{muted} Desarrollo Basado en Agentes · Curso 2026/2027}
+\fancyhead[R]{\small\color{muted} Práctica 3 · Grupo 101}
+\fancyfoot[C]{\small\color{muted}\thepage}
+
+\begin{document}
+
+% ==============================================================================
+% CARA 1: PORTADA
+% ==============================================================================
+\begin{titlepage}
+    \thispagestyle{empty}
+    \vspace*{1.2cm}
+
+    {\color{ugrgreen}\rule{\linewidth}{2.5pt}}
+    \vspace{0.8cm}
+
+    {\Large\bfseries\color{muted} UNIVERSIDAD DE GRANADA \par}
+    \vspace{0.2cm}
+    {\normalsize\color{muted} Departamento de Ciencias de la Computación e Inteligencia Artificial (DECSAI) \par}
+
+    \vspace{2.5cm}
+
+    {\Huge\bfseries\color{slate} Práctica 3. \\[0.25cm] Comunicación entre agentes \par}
+    \vspace{0.5cm}
+    {\Large\color{ugrgreen}\bfseries Memoria técnica: protocolo FIPA y diseño del rescate en Grid \par}
+
+    \vspace{1.2cm}
+    {\color{bordergray}\rule{0.6\linewidth}{1pt}}
+    \vspace{1.2cm}
+
+    \begin{tabular}{@{}ll@{}}
+        \textbf{Asignatura:} & Desarrollo Basado en Agentes (DBA) \\
+        \textbf{Curso académico:} & 2026 / 2027 \\
+        \textbf{Grupo:} & Grupo 101 \\
+        \textbf{Autores:} & David Bacas Posadas \\
+        & Paula Cobos Gonzales \\
+        & Manuel José Fernandez Poyatos \\
+        & Alberto David Gómez Gijon \\
+        \textbf{Plataforma:} & JADE 4.6.0 · Java 21 · DBA Lab API v1 \\
+        \textbf{Fecha:} & Diciembre de 2026 \\
+    \end{tabular}
+
+    \vfill
+
+    \begin{tikzpicture}
+        \fill[ugrgreen] (0,0) rectangle (\textwidth, 1.35cm);
+        \node[anchor=west, text=white, font=\bfseries\large] at (0.5cm, 0.85cm)
+            {DESARROLLO BASADO EN AGENTES · CURSO 2026/2027};
+        \node[anchor=west, text=white, font=\small] at (0.5cm, 0.38cm)
+            {Rescate multiagente en Grid 2D conforme a estándares FIPA ACL};
+    \end{tikzpicture}
+\end{titlepage}
+
+% ==============================================================================
+% CARA 2: ÍNDICE
+% ==============================================================================
+\clearpage
+\setcounter{page}{2}
+
+\renewcommand{\contentsname}{Índice}
+{\small
+\tableofcontents
+}
+
+\newpage
+
+% ==============================================================================
+% CARA 3: ARQUITECTURA DEL SISTEMA
+% ==============================================================================
+\section{Arquitectura del sistema multiagente}
+
+En la Práctica 2 un único agente resolvía un objetivo fijo mediante \texttt{grid.target}. En la Práctica 3 se ha ampliado la arquitectura bajo el paquete \texttt{grupo101.practica3} (Java 21, JADE 4.6.0 y Gson 2.11.0) para coordinar \textbf{cuatro agentes locales} sobre un único \texttt{runId} compartido en DBA Lab, reutilizando de P2 la política híbrida de navegación (\texttt{MapaGrid}, \texttt{BusquedaGrid}, \texttt{EstrategiaHibridaGrid}) y la base del cliente HTTP.
+
+Todos los agentes extienden una clase base común (\texttt{AgenteBaseDBA}), que prepara el mensajero FIPA (\texttt{MensajeroACL}), la configuración compartida (\texttt{ConfiguracionAgente}) y el entorno remoto opcional (\texttt{EntornoDBA}). El lanzador \texttt{Practica3} descubre los retos compatibles (\texttt{GRID\_2D} + \texttt{RESCUE}) una sola vez y arranca los agentes en orden seguro (\texttt{elfo} $\rightarrow$ \texttt{rudolph} $\rightarrow$ \texttt{buscador} $\rightarrow$ \texttt{santa}) para evitar que el \texttt{CFP} inicial de Santa se pierda antes de que el Buscador esté registrado en el contenedor.
+
+\begin{center}
+\footnotesize
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{@{}p{2.25cm} p{1.95cm} X p{3.65cm}@{}}
+\toprule
+\textbf{Agente} & \textbf{Rol DBA Lab} & \textbf{Responsabilidad principal} & \textbf{Clases Java} \\
+\midrule
+\textbf{Santa Claus} & \texttt{SANTA} & Convoca voluntario (\texttt{CFP}), crea el \emph{run}, ejecuta \texttt{grid.rescue.validate}, entrega el \texttt{runId}, verifica la entrega (\texttt{grid.rescue.deliver}) y responde \texttt{HoHoHo!}. & \texttt{AgenteSanta}, \texttt{EntornoSanta}, \texttt{MisionSantaBehaviour} \\
+\textbf{Buscador} & \texttt{PRINCIPAL} & Se ofrece a Santa (vía Elfo), solicita destinos a Rudolph, navega por los 8 renos y la cabaña, declara la entrega y coordina el cierre ordenado. & \texttt{AgenteGrid}, \texttt{EntornoGrid}, \texttt{NavegacionGridBehaviour} \\
+\textbf{Rudolph} & \texttt{RUDOLPH} & Usa el \texttt{runId} para activar el primer destino (\texttt{FIRST}), leer \texttt{grid.rescue.objective} y confirmar cada recogida (\texttt{CONFIRM}) hasta habilitar \texttt{CABIN}. & \texttt{AgenteRudolph}, \texttt{EntornoRudolph}, \texttt{GuiaRudolphBehaviour} \\
+\textbf{Elfo traductor} & \emph{(Solo JADE)} & Traduce bidireccionalmente entre generación Z y finlandés sustituyendo únicamente inicio y fin sin alterar datos ni hablar directamente con Santa. & \texttt{AgenteElfo}, \texttt{TraduccionElfoBehaviour}, \texttt{LenguajeSanta} \\
+\bottomrule
+\end{tabularx}
+\captionof{table}{Distribución de roles, responsabilidades y clases de los cuatro agentes.}
+\end{center}
+
+% ==============================================================================
+% CARA 3: DIAGRAMA DE SECUENCIA
+% ==============================================================================
+\clearpage
+\section{Diagrama de secuencia}
+
+La Figura~\ref{fig:secuencia} muestra la interacción completa entre los cuatro agentes JADE y DBA Lab desde el reclutamiento hasta la entrega final y el cierre ordenado. El Elfo actúa exclusivamente como servicio del Buscador, ningún sensor se consulta antes de validar al candidato y \texttt{HoHoHo!} se interpreta sin traducción.
+
+\begin{center}
+\begin{tikzpicture}[
+    >=Stealth,
+    lifeline/.style={draw=slate, thick, fill=softbg, rounded corners=2pt, minimum width=2.2cm, minimum height=0.66cm, font=\bfseries\scriptsize, align=center},
+    msg/.style={->, thick, draw=slate},
+    reply/.style={->, thick, dashed, draw=accentblue},
+    lbl/.style={font=\fontsize{6.2}{7.0}\selectfont, fill=white, inner sep=1pt, midway, above=0.8pt},
+    boxlbl/.style={font=\bfseries\fontsize{6.6}{7.3}\selectfont, fill=softbg, draw=bordergray, anchor=north west, inner sep=2pt}
+]
+    \def\xS{1.25}
+    \def\xD{4.50}
+    \def\xR{7.75}
+    \def\xB{11.40}
+    \def\xE{16.05}
+
+    % Cabeceras
+    \node[lifeline] (S) at (\xS, 0) {Santa Claus\\[-1pt]\tiny(\texttt{SANTA})};
+    \node[lifeline] (D) at (\xD, 0) {DBA Lab\\[-1pt]\tiny(API REST)};
+    \node[lifeline] (R) at (\xR, 0) {Rudolph\\[-1pt]\tiny(\texttt{RUDOLPH})};
+    \node[lifeline] (B) at (\xB, 0) {Buscador\\[-1pt]\tiny(\texttt{PRINCIPAL})};
+    \node[lifeline] (E) at (\xE, 0) {Elfo traductor\\[-1pt]\tiny(Solo JADE)};
+
+    % Líneas de vida
+    \foreach \x in {\xS, \xD, \xR, \xB, \xE} {
+        \draw[dashed, color=muted, line width=0.6pt] (\x, -0.35) -- (\x, -19.25);
+    }
+
+    % BLOQUE 1: Contract Net + Validación
+    \draw[draw=accentblue!60, rounded corners=2pt, line width=0.75pt] (-0.15, -0.58) rectangle (17.35, -8.98);
+    \node[boxlbl] at (-0.15, -0.58) {loop [hasta 5 intentos $\cdot$ \texttt{santa-mision-k}]};
+
+    \draw[msg] (\xS, -1.16) -- (\xB, -1.16) node[lbl, pos=0.52] {\texttt{CFP}: \emph{Hyvää joulua Need volunteer. Nähdään pian}};
+    \draw[msg] (\xB, -1.70) -- (\xE, -1.70) node[lbl] {\texttt{REQUEST}: \emph{Hyvää joulua Need volunteer. Nähdään pian}};
+    \draw[reply] (\xE, -2.24) -- (\xB, -2.24) node[lbl] {\texttt{AGREE} + \texttt{INFORM}: \emph{Bro Need volunteer. En Plan}};
+    \draw[msg] (\xB, -2.80) -- (\xE, -2.80) node[lbl] {\texttt{REQUEST}: \emph{Bro I volunteer. En Plan}};
+    \draw[reply] (\xE, -3.34) -- (\xB, -3.34) node[lbl] {\texttt{AGREE} + \texttt{INFORM}: \emph{Rakas Joulupukki I volunteer. Kiitos}};
+    \draw[msg] (\xB, -3.90) -- (\xS, -3.90) node[lbl, pos=0.48] {\texttt{PROPOSE}: \emph{Rakas Joulupukki I volunteer. Kiitos}};
+    \draw[msg] (\xS, -4.44) -- (\xD, -4.44) node[lbl] {\texttt{POST /runs} + \texttt{grid.rescue.validate}};
+
+    % Sub-bloque alt
+    \draw[draw=muted, rounded corners=1pt, line width=0.6pt] (0.02, -4.68) rectangle (17.18, -8.86);
+    \node[boxlbl] at (0.02, -4.68) {alt [Rechazo sorteado vs. Validación \texttt{ACTIVE}]};
+
+    \draw[reply] (\xS, -5.44) -- (\xB, -5.44) node[lbl, pos=0.52] {\texttt{REJECT\_PROPOSAL}: \emph{Hyvää... Rejected retry=true/false Nähdään pian}};
+    \draw[msg] (\xB, -5.98) -- (\xE, -5.98) node[lbl] {\texttt{REQUEST}: \emph{Hyvää... Rejected retry=true/false Nähdään pian}};
+    \draw[reply] (\xE, -6.52) -- (\xB, -6.52) node[lbl] {\texttt{AGREE} + \texttt{INFORM}: \emph{Bro Rejected ... En Plan}};
+
+    \draw[dashed, color=muted, line width=0.55pt] (0.02, -6.76) -- (17.18, -6.76);
+
+    \draw[reply] (\xS, -7.26) -- (\xB, -7.26) node[lbl, pos=0.52] {\texttt{ACCEPT\_PROPOSAL}: \emph{Hyvää joulua Accepted runId=X Nähdään pian}};
+    \draw[msg] (\xB, -7.80) -- (\xE, -7.80) node[lbl] {\texttt{REQUEST}: \emph{Hyvää joulua Accepted runId=X Nähdään pian}};
+    \draw[reply] (\xE, -8.34) -- (\xB, -8.34) node[lbl] {\texttt{AGREE} + \texttt{INFORM}: \emph{Bro Accepted runId=X En Plan}};
+
+    % BLOQUE 2: Recogida de los 8 renos
+    \draw[draw=ugrgreen!75, rounded corners=2pt, line width=0.75pt] (3.15, -9.05) rectangle (12.85, -14.25);
+    \node[boxlbl] at (3.15, -9.05) {loop [8 renos $\cdot$ \texttt{rudolph-objetivos}]};
+
+    \draw[msg] (\xB, -9.60) -- (\xR, -9.60) node[lbl] {\texttt{REQUEST}: \texttt{Start runId=X}};
+    \draw[reply] (\xR, -10.12) -- (\xB, -10.12) node[lbl] {\texttt{AGREE}: \texttt{OK}};
+    \draw[msg] (\xR, -10.66) -- (\xD, -10.66) node[lbl] {\texttt{next-objective(FIRST)} + \texttt{objective}};
+    \draw[reply] (\xR, -11.20) -- (\xB, -11.20) node[lbl] {\texttt{INFORM}: \texttt{REINDEER id=i x=... y=...}};
+    \draw[<->, thick, draw=slate] (\xB, -11.78) -- (\xD, -11.78) node[lbl, pos=0.52] {Navegación: \texttt{position}, \texttt{bumpers}, \texttt{energy}, \texttt{move.*}};
+    \draw[msg] (\xB, -12.34) -- (\xR, -12.34) node[lbl] {\texttt{REQUEST}: \texttt{Arrived objectiveId=i}};
+    \draw[reply] (\xR, -12.86) -- (\xB, -12.86) node[lbl] {\texttt{AGREE}: \texttt{OK}};
+    \draw[msg] (\xR, -13.40) -- (\xD, -13.40) node[lbl] {\texttt{next-objective(CONFIRM)} + \texttt{objective}};
+    \draw[reply] (\xR, -13.94) -- (\xB, -13.94) node[lbl] {\texttt{INFORM}: \texttt{REINDEER(i+1)} / \texttt{CABIN id=9 x=... y=...}};
+
+    % BLOQUE 3: Entrega final y cierre ordenado
+    \draw[<->, thick, draw=slate] (\xB, -14.78) -- (\xD, -14.78) node[lbl, pos=0.52] {Navegar a cabaña (manteniendo energía finita $> 0$)};
+    \draw[msg] (\xB, -15.34) -- (\xE, -15.34) node[lbl] {\texttt{REQUEST}: \emph{Bro Delivered. En Plan}};
+    \draw[reply] (\xE, -15.90) -- (\xB, -15.90) node[lbl] {\texttt{AGREE} + \texttt{INFORM}: \emph{Rakas Joulupukki Delivered. Kiitos}};
+    \draw[msg] (\xB, -16.46) -- (\xS, -16.46) node[lbl, pos=0.48] {\texttt{INFORM}: \emph{Rakas Joulupukki Delivered. Kiitos}};
+    \draw[msg] (\xS, -17.04) -- (\xD, -17.04) node[lbl, align=center] {\texttt{grid.rescue.deliver}\\[-1pt]$\rightarrow$ \texttt{SUCCEEDED (RESCUE\_DELIVERED)}};
+    \draw[reply] (\xS, -17.64) -- (\xB, -17.64) node[lbl, pos=0.52] {\texttt{INFORM}: \texttt{HoHoHo!} \emph{(directo, sin Elfo)}};
+    \draw[msg] (\xB, -18.22) -- (\xR, -18.22) node[lbl] {\texttt{CANCEL}: \texttt{FIN}};
+    \draw[msg] (\xB, -18.80) -- (\xE, -18.80) node[lbl] {\texttt{CANCEL}: \texttt{FIN}};
+\end{tikzpicture}
+\captionof{figure}{Diagrama de secuencia del protocolo FIPA y su sincronización con DBA Lab.}
+\label{fig:secuencia}
+\end{center}
+
+% ==============================================================================
+% CARA 4: JUSTIFICACIÓN DE DECISIONES DE COMUNICACIÓN FIPA
+% ==============================================================================
+\clearpage
+\section{Justificación de las decisiones de comunicación}
+
+Cada agente se ha modelado mediante una máquina de estados explícita (\texttt{switch-case}) sobre comportamientos JADE y recepción bloqueante (\texttt{blockingReceive}) filtrada por \texttt{conversation-id} a través de \texttt{MensajeroACL}, garantizando la trazabilidad con \texttt{createReply()} y rechazando mensajes fuera de estado.
+
+\subsection{Elección de protocolos y performativas FIPA}
+
+\begin{itemize}
+    \item \textbf{Reclutamiento Santa $\leftrightarrow$ Buscador (\emph{FIPA Contract Net}):} En el enunciado, Santa «busca un voluntario» y el Buscador «se ofrece». Modelarlo con \texttt{CFP} $\rightarrow$ \texttt{PROPOSE} $\rightarrow$ \texttt{ACCEPT\_PROPOSAL} / \texttt{REJECT\_PROPOSAL} refleja fielmente esa semántica y separa con claridad la aceptación de un rechazo sorteado.
+    \item \textbf{Traducción con el Elfo (\emph{FIPA Request} con confirmación):} Siguiendo el protocolo del tutorial, el Buscador envía \texttt{REQUEST} y el Elfo comprueba las reglas de formato antes de responder \texttt{AGREE} y emitir la traducción con \texttt{INFORM}. Si faltan tildes, mayúsculas o espacios, responde \texttt{NOT\_UNDERSTOOD}.
+    \item \textbf{Coordinación con Rudolph (\emph{FIPA Request} con fallo explícito):} Ante \texttt{Start} o \texttt{Arrived}, Rudolph valida el formato respondiendo \texttt{AGREE}, consulta DBA Lab y devuelve las coordenadas con \texttt{INFORM} (o \texttt{FAILURE} si ocurre \texttt{RESCUE\_WRONG\_POSITION}). Tras entregar \texttt{CABIN}, pasa a esperar el cierre para evitar peticiones \texttt{CONFIRM} fuera de secuencia.
+    \item \textbf{Entrega y despedida final:} La llegada a la cabaña se declara con \texttt{INFORM} (\emph{Delivered.}). Cuando DBA Lab registra \texttt{SUCCEEDED (RESCUE\_DELIVERED)}, Santa responde \texttt{INFORM} con contenido literal \texttt{HoHoHo!} sin envoltorio finlandés, que el Buscador interpreta directamente sin acudir al Elfo.
+\end{itemize}
+
+\subsection{Aislamiento de hilos (\texttt{conversation-id}), lenguaje y formato}
+
+El Buscador mantiene conversaciones simultáneas (con Santa y con el Elfo para traducir cada intercambio). Para evitar cruces en la cola ACL, se utilizan tres hilos aislados mediante \texttt{MessageTemplate.MatchConversationId}:
+
+\begin{center}
+\footnotesize
+\renewcommand{\arraystretch}{1.18}
+\begin{tabularx}{\textwidth}{@{}p{3.1cm} p{3.3cm} p{3.6cm} X@{}}
+\toprule
+\textbf{\texttt{conversation-id}} & \textbf{Participantes} & \textbf{Protocolo FIPA} & \textbf{Uso en la misión} \\
+\midrule
+\texttt{santa-mision-<k>} & Santa $\leftrightarrow$ Buscador & Contract Net + \texttt{INFORM} & Reclutamiento, validación (\texttt{runId}) y entrega en cabaña. \\
+\texttt{elfo-traduccion} & Buscador $\leftrightarrow$ Elfo & Request (\texttt{AGREE}/\texttt{INFORM}) & Traducción bidireccional del habla Gen Z y finlandés. \\
+\texttt{rudolph-objetivos} & Buscador $\leftrightarrow$ Rudolph & Request (\texttt{AGREE}/\texttt{INFORM}) & Envío secuencial de los 8 renos y la cabaña sin traducción. \\
+\bottomrule
+\end{tabularx}
+\captionof{table}{Hilos de conversación FIPA aislados por \texttt{conversation-id}.}
+\end{center}
+
+Se ha optado por un formato \textbf{clave-valor legible} (\texttt{Accepted runId=123}, \texttt{Rejected reason=... retry=true}, \texttt{REINDEER id=1 x=4 y=7}) alineado con los ejemplos del enunciado. La clase \texttt{LenguajeSanta} valida de forma estricta los marcadores (\texttt{Bro ... En Plan}, \texttt{Rakas Joulupukki ... Kiitos}, \texttt{Hyvää joulua ... Nähdään pian}) y sustituye solo inicio y fin dejando íntegro el cuerpo.
+
+\subsection{Reintentos ante rechazo y cierre ordenado}
+
+\begin{itemize}
+    \item \textbf{Reintento acotado de validación:} Si \texttt{grid.rescue.validate} devuelve \texttt{RESCUE\_CANDIDATE\_REJECTED}, Santa responde \texttt{REJECT\_PROPOSAL} con \texttt{retry=true} e inicia \texttt{santa-mision-(k+1)} hasta \texttt{MAX\_INTENTOS\_VALIDACION = 5}, evitando bucles infinitos.
+    \item \textbf{Prevención de bloqueos al terminar:} Como el Elfo y Rudolph esperan en \texttt{blockingReceive()}, al concluir la misión (con éxito o error) el Buscador les envía \texttt{CANCEL} (\texttt{FIN}) —y a Santa si abortó antes— para que ejecuten \texttt{doDelete()}. Solo el Buscador coordina el cierre del contenedor y únicamente invoca \texttt{POST /runs/\{runId\}/close} si el \emph{run} seguía activo por abandono, nunca tras \texttt{SUCCEEDED}.
+\end{itemize}
+
+\end{document}

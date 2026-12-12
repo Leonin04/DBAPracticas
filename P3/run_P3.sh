@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Script de compilación y ejecución para Practica2Modular (DBA - Práctica 2)
+# Script de compilación y ejecución para Practica3 (DBA - Práctica 3)
 # ==============================================================================
 
 set -euo pipefail
@@ -28,13 +28,15 @@ else
     REPO_DIR="$CURRENT_DIR"
 fi
 
-PROJECT_DIR="$REPO_DIR/P2/Practica2Modular"
-if [ ! -d "$PROJECT_DIR" ] && [ -d "$CURRENT_DIR/Practica2Modular" ]; then
-    PROJECT_DIR="$CURRENT_DIR/Practica2Modular"
+PROJECT_DIR="$REPO_DIR/P3/Practica3"
+if [ ! -d "$PROJECT_DIR" ] && [ -d "$CURRENT_DIR/Practica3" ]; then
+    PROJECT_DIR="$CURRENT_DIR/Practica3"
 fi
 
 SRC_DIR="$PROJECT_DIR/src/main/java"
+TEST_SRC_DIR="$PROJECT_DIR/src/test/java"
 TARGET_CLASSES="$PROJECT_DIR/target/classes"
+TARGET_TEST_CLASSES="$PROJECT_DIR/target/test-classes"
 JADE_JAR="$REPO_DIR/jade/lib/jade.jar"
 
 get_java_major_version() {
@@ -128,7 +130,7 @@ fi
 CLASSPATH="$TARGET_CLASSES:$JADE_JAR:$GSON_JAR"
 
 do_compile() {
-    echo -e "${CYAN}[COMPILANDO] Compilando Practica2Modular con $JAVAC_BIN...${NC}"
+    echo -e "${CYAN}[COMPILANDO] Compilando Practica3 con $JAVAC_BIN...${NC}"
     mkdir -p "$TARGET_CLASSES"
     local CP_COMPILE="$JADE_JAR:$GSON_JAR"
     mapfile -t JAVA_FILES < <(find "$SRC_DIR" -name "*.java")
@@ -144,8 +146,34 @@ do_compile() {
     echo -e "${GREEN}[OK] Compilación exitosa en $TARGET_CLASSES${NC}"
 }
 
+do_test() {
+    echo -e "${CYAN}[TESTS] Compilando y ejecutando pruebas locales...${NC}"
+    mkdir -p "$TARGET_TEST_CLASSES"
+    mapfile -t TEST_FILES < <(find "$TEST_SRC_DIR" -name "*.java")
+    if [ ${#TEST_FILES[@]} -eq 0 ]; then
+        echo -e "${YELLOW}[AVISO] No hay pruebas en $TEST_SRC_DIR${NC}"
+        return 0
+    fi
+    "$JAVAC_BIN" \
+        -cp "$CLASSPATH" \
+        -d "$TARGET_TEST_CLASSES" \
+        -encoding UTF-8 \
+        "${TEST_FILES[@]}"
+
+    local CP_TEST="$TARGET_TEST_CLASSES:$CLASSPATH"
+    for test_class in \
+        grupo101.practica3.api.ApiLayerTest \
+        grupo101.practica3.protocolo.ProtocoloTest \
+        grupo101.practica3.grid.EstrategiaRescateTest \
+        grupo101.practica3.RescateIntegracionTest
+    do
+        "$JAVA_BIN" -cp "$CP_TEST" "$test_class"
+    done
+    echo -e "${GREEN}[OK] Todas las suites de prueba han pasado.${NC}"
+}
+
 needs_compilation() {
-    local main_class="$TARGET_CLASSES/com/mycompany/practica2modular/Practica2Modular.class"
+    local main_class="$TARGET_CLASSES/grupo101/practica3/Practica3.class"
     if [ ! -f "$main_class" ]; then
         return 0
     fi
@@ -159,6 +187,7 @@ needs_compilation() {
 
 FORCE_COMPILE=false
 ONLY_COMPILE=false
+RUN_TESTS=false
 APP_ARGS=()
 
 while [[ $# -gt 0 ]]; do
@@ -171,13 +200,22 @@ while [[ $# -gt 0 ]]; do
             ONLY_COMPILE=true
             shift
             ;;
+        --test)
+            RUN_TESTS=true
+            shift
+            ;;
         --clean)
-            rm -rf "$TARGET_CLASSES"
-            echo -e "${GREEN}[OK] Directorio de clases limpiado.${NC}"
+            rm -rf "$TARGET_CLASSES" "$TARGET_TEST_CLASSES"
+            echo -e "${GREEN}[OK] Directorios de clases limpiados.${NC}"
             exit 0
             ;;
         -h|--help)
-            echo "Uso: $0 [opciones] [-- [termostato|termostato-gui|grid|grid-gui] [challengeId]]"
+            echo "Uso: $0 [opciones] [-- [consola <id>|gui <id>|secuencia|secuencia-gui|listar]]"
+            echo "Opciones:"
+            echo "  -c, --compile     Fuerza la recompilación completa"
+            echo "  --only-compile    Solo compila sin lanzar la aplicación"
+            echo "  --test            Compila y ejecuta las pruebas unitarias locales"
+            echo "  --clean           Limpia target/classes y target/test-classes"
             exit 0
             ;;
         --)
@@ -195,7 +233,12 @@ done
 if [ "$FORCE_COMPILE" = true ] || needs_compilation; then
     do_compile
 else
-    echo -e "${GREEN}[OK] Practica2Modular ya está compilado y actualizado.${NC}"
+    echo -e "${GREEN}[OK] Practica3 ya está compilado y actualizado.${NC}"
+fi
+
+if [ "$RUN_TESTS" = true ]; then
+    do_test
+    exit 0
 fi
 
 if [ "$ONLY_COMPILE" = true ]; then
@@ -206,5 +249,5 @@ cd "$PROJECT_DIR"
 
 exec "$JAVA_BIN" \
     -cp "$CLASSPATH" \
-    com.mycompany.practica2modular.Practica2Modular \
+    grupo101.practica3.Practica3 \
     "${APP_ARGS[@]}"

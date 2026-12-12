@@ -27,8 +27,10 @@ public class DBALabClient {
     );
 
     private static final int MAX_REINTENTOS_BUSY = 6;
+    private static final int MAX_REINTENTOS_RED = 4;
     private static final int MAX_SONDEOS_RECUPERACION = 12;
     private static final long PAUSA_REINTENTO_MS = 250L;
+    private static final long PAUSA_RED_MS = 150L;
 
     private final String url;
     private final String token;
@@ -68,13 +70,13 @@ public class DBALabClient {
     /** Obtiene el listado JSON de retos disponibles en el servidor (GET /challenges). */
     public String descubrirRetos() {
         HttpRequest peticion = crearPeticionGet("/challenges");
-        return ejecutarPeticionOk(peticion, "Error al descubrir retos");
+        return ejecutarPeticionIdempotente(peticion, "Error al descubrir retos");
     }
 
     /** Obtiene el detalle JSON de un reto, incluyendo missionType y agents (GET /challenges/{challengeId}). */
     public String obtenerDetalleReto(long challengeId) {
         HttpRequest peticion = crearPeticionGet("/challenges/" + challengeId);
-        return ejecutarPeticionOk(peticion, "Error al obtener detalle del reto " + challengeId);
+        return ejecutarPeticionIdempotente(peticion, "Error al obtener detalle del reto " + challengeId);
     }
 
     /** Inicia un nuevo run para el reto indicado (POST /runs). */
@@ -89,7 +91,7 @@ public class DBALabClient {
     public String consultarEstadoRun(String runId) {
         validarNoVacio(runId, "runId");
         HttpRequest peticion = crearPeticionGet("/runs/" + runId);
-        return ejecutarPeticionOk(peticion, "Error al comprobar estado del run " + runId);
+        return ejecutarPeticionIdempotente(peticion, "Error al comprobar estado del run " + runId);
     }
 
     /** Solicita el cierre expreso de un run activo (POST /runs/{runId}/close). */
@@ -107,7 +109,7 @@ public class DBALabClient {
         validarNoVacio(sensorId, "sensorId");
         String ruta = rutaAgente(runId, agentTypeId, "/perceptions/" + sensorId);
         HttpRequest peticion = crearPeticionPost(ruta, null);
-        return ejecutarPeticionOk(peticion, "Error al consultar sensor " + sensorId);
+        return ejecutarPeticionIdempotente(peticion, "Error al consultar sensor " + sensorId);
     }
 
     /** Sobrecarga de compatibilidad con P2 (selecciona por defecto el rol PRINCIPAL). */
@@ -115,7 +117,7 @@ public class DBALabClient {
         validarNoVacio(runId, "runId");
         validarNoVacio(sensorId, "sensorId");
         HttpRequest peticion = crearPeticionPost("/runs/" + runId + "/perceptions/" + sensorId, null);
-        return ejecutarPeticionOk(peticion, "Error al consultar sensor " + sensorId);
+        return ejecutarPeticionIdempotente(peticion, "Error al consultar sensor " + sensorId);
     }
 
     /**
@@ -154,7 +156,7 @@ public class DBALabClient {
     public String consultarAccion(String runId, String agentTypeId, long actionId) {
         String ruta = rutaAgente(runId, agentTypeId, "/actions/" + actionId);
         HttpRequest peticion = crearPeticionGet(ruta);
-        return ejecutarPeticionOk(peticion, "Error al consultar acción " + actionId);
+        return ejecutarPeticionIdempotente(peticion, "Error al consultar acción " + actionId);
     }
 
     /**
@@ -164,19 +166,19 @@ public class DBALabClient {
     public String consultarUltimaAccion(String runId, String agentTypeId) {
         String ruta = rutaAgente(runId, agentTypeId, "/actions/last");
         HttpRequest peticion = crearPeticionGet(ruta);
-        return ejecutarPeticionOk(peticion, "Error al consultar última acción del participante " + agentTypeId);
+        return ejecutarPeticionIdempotente(peticion, "Error al consultar última acción del participante " + agentTypeId);
     }
 
     /** Sobrecarga de compatibilidad con P2 (GET /runs/{runId}/actions/last). */
     public String consultarUltimaAccion(String runId) {
         validarNoVacio(runId, "runId");
         HttpRequest peticion = crearPeticionGet("/runs/" + runId + "/actions/last");
-        return ejecutarPeticionOk(peticion, "Error al comprobar última acción en el run " + runId);
+        return ejecutarPeticionIdempotente(peticion, "Error al comprobar última acción en el run " + runId);
     }
 
     /**
-     * Ejecuta una acción gestionando reintentos ante 409 RUN_BUSY y recuperación ante
-     * 503 RESULT_UNCONFIRMED sin repetir nunca una acción potencialmente registrada.
+     * Ejecuta una acción gestionando reintentos ante 409 RUN_BUSY, recuperación ante
+     * 503 RESULT_UNCONFIRMED y cortes transitorios de conexión keep-alive sin duplicar acciones.
      */
     public AccionResultado ejecutarAccionSegura(
             String runId,
@@ -187,6 +189,7 @@ public class DBALabClient {
 
         AccionResultado resultado = null;
         int intentosBusy = 0;
+        int intentosRed = 0;
         boolean completado = false;
 
         while (!completado) {
@@ -205,6 +208,22 @@ public class DBALabClient {
                     if (recuperado.isPresent()) {
                         resultado = recuperado.get();
                         completado = true;
+                    } else {
+                        throw e;
+                    }
+                } else {
+                    throw e;
+                }
+            } catch (RuntimeException e) {
+                if (esErrorDeRedTransitorio(e)) {
+                    Optional<AccionResultado> yaRegistrada = buscarAccionYaRegistrada(
+                            runId, agentTypeId, actionCode, request, ultimoActionIdConfirmado);
+                    if (yaRegistrada.isPresent()) {
+                        resultado = esperarFinAccion(runId, agentTypeId, yaRegistrada.get());
+                        completado = true;
+                    } else if (intentosRed < MAX_REINTENTOS_RED) {
+                        intentosRed++;
+                        esperarPausa(PAUSA_RED_MS * intentosRed);
                     } else {
                         throw e;
                     }
@@ -331,6 +350,64 @@ public class DBALabClient {
             Thread.currentThread().interrupt();
             throw new RuntimeException("Espera de reintento interrumpida", e);
         }
+    }
+
+    /** Ejecuta una petición idempotente reintentando cortes transitorios de red o 409 RUN_BUSY. */
+    private String ejecutarPeticionIdempotente(HttpRequest peticion, String contexto) {
+        String cuerpoRespuesta = null;
+        int intentosBusy = 0;
+        int intentosRed = 0;
+        boolean completado = false;
+
+        while (!completado) {
+            try {
+                cuerpoRespuesta = ejecutarPeticionOk(peticion, contexto);
+                completado = true;
+            } catch (DBALabException e) {
+                if (e.esRunOcupado() && intentosBusy < MAX_REINTENTOS_BUSY) {
+                    intentosBusy++;
+                    esperarPausa(PAUSA_REINTENTO_MS);
+                } else {
+                    throw e;
+                }
+            } catch (RuntimeException e) {
+                if (esErrorDeRedTransitorio(e) && intentosRed < MAX_REINTENTOS_RED) {
+                    intentosRed++;
+                    esperarPausa(PAUSA_RED_MS * intentosRed);
+                } else {
+                    throw e;
+                }
+            }
+        }
+
+        return cuerpoRespuesta;
+    }
+
+    /** Comprueba si la última acción del rol ya coincide con la petición cuya conexión cayó. */
+    private Optional<AccionResultado> buscarAccionYaRegistrada(
+            String runId,
+            String agentTypeId,
+            String actionCode,
+            JsonObject request,
+            Long ultimoActionIdConfirmado) {
+
+        Optional<AccionResultado> encontrada = Optional.empty();
+        Optional<AccionResultado> candidato = consultarUltimaAccionOpcional(runId, agentTypeId);
+
+        if (candidato.isPresent()) {
+            AccionResultado registro = candidato.get();
+            if (esActionIdPosterior(registro.actionId(), ultimoActionIdConfirmado)
+                    && registro.coincideEntrada(actionCode, request)) {
+                encontrada = Optional.of(registro);
+            }
+        }
+
+        return encontrada;
+    }
+
+    /** Indica si la excepción envuelve un fallo transitorio de E/S o conexión HTTP. */
+    private static boolean esErrorDeRedTransitorio(RuntimeException e) {
+        return e != null && e.getCause() instanceof IOException;
     }
 
     /** Ejecuta la petición HTTP y devuelve el cuerpo si es 200/201 o lanza DBALabException. */

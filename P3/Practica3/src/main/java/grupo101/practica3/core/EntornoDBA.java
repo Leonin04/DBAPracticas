@@ -1,44 +1,61 @@
 package grupo101.practica3.core;
 
+import com.google.gson.JsonObject;
+import grupo101.practica3.api.AccionResultado;
 import grupo101.practica3.api.ControlRun;
 import grupo101.practica3.api.DBALabClient;
 import grupo101.practica3.api.DBALabParser;
+import grupo101.practica3.api.ParticipanteInfo;
 import grupo101.practica3.api.RetoInfo;
 import java.util.List;
 import java.util.Optional;
 
 /**
- * Capa de acceso al entorno remoto de DBA Lab.
- * Encapsula la conexión HTTP, el descubrimiento del reto, el ciclo de vida del run
- * y la traducción de lecturas/acciones para que el agente no dependa de la API ni de sus comandos.
+ * Capa común de acceso al entorno remoto de DBA Lab para los roles de Práctica 3.
+ * Encapsula la configuración del reto, el participante (agentTypeId), el runId compartido
+ * y la ejecución segura de acciones y lecturas de sensores por rol.
  */
 public abstract class EntornoDBA {
 
     protected DBALabClient cliente;
     protected final DBALabParser parserComun = new DBALabParser();
     protected RetoInfo retoActual;
+    protected ParticipanteInfo participanteActual;
+    protected String agentTypeId;
     protected String runId;
+    protected Long ultimoActionIdConfirmado;
     private boolean activo;
     private ControlRun ultimoControl;
 
     /**
-     * Descubre un reto compatible e inicia el run en DBA Lab.
+     * Configura el cliente HTTP, el reto y el participante correspondiente a {@link #getRoleCode()}.
+     */
+    public void configurar(RetoInfo reto, DBALabClient clienteOpcional) {
+        if (reto == null) {
+            throw new IllegalArgumentException("El reto no puede ser nulo al configurar el entorno");
+        }
+        this.retoActual = reto;
+        this.participanteActual = reto.obtenerParticipante(getRoleCode());
+        this.agentTypeId = this.participanteActual.agentTypeId();
+        if (clienteOpcional != null) {
+            this.cliente = clienteOpcional;
+        } else {
+            this.cliente = new DBALabClient();
+        }
+    }
+
+    /**
+     * Inicia un nuevo run en DBA Lab para el reto configurado (operación propia de Santa).
      *
      * @return true si el run ha quedado activo; false si terminó al iniciarse.
      */
-    public boolean iniciar(Long challengeIdPreferido) {
-        cliente = new DBALabClient();
-
-        retoActual = parserComun.buscarRetoCompatible(
-                cliente.descubrirRetos(),
-                getTipoEntorno(),
-                getSensoresRequeridos(),
-                getAccionesRequeridas(),
-                challengeIdPreferido
-        );
-
+    public boolean iniciarNuevoRun() {
+        if (retoActual == null || cliente == null) {
+            throw new IllegalStateException("El entorno debe configurarse antes de iniciar un run");
+        }
         ControlRun control = parserComun.parsearControl(cliente.iniciarRun(retoActual.id()));
-        runId = control.runId();
+        this.runId = control.runId();
+        this.ultimoActionIdConfirmado = null;
 
         if (actualizarEstado(control)) {
             System.out.println("Run iniciado: " + runId + " (Reto ID: " + retoActual.id() + ")");
@@ -47,11 +64,55 @@ public abstract class EntornoDBA {
         return activo;
     }
 
-    /** Solicita el cierre de un run activo y registra el estado devuelto. */
-    public void cerrar() {
-        if (activo && actualizarEstado(parserComun.parsearControl(cliente.cerrarRun(runId)))) {
-            throw new IllegalStateException("DBA Lab dejó el run activo tras solicitar el cierre");
+    /**
+     * Vincula este entorno a un runId ya iniciado y validado por Santa.
+     */
+    public void vincularRun(String runId) {
+        if (runId == null || runId.isBlank()) {
+            throw new IllegalArgumentException("El runId no puede ser nulo ni vacío");
         }
+        this.runId = runId.trim();
+        this.ultimoActionIdConfirmado = null;
+        this.activo = true;
+        this.ultimoControl = null;
+    }
+
+    /** Consulta en DBA Lab el estado oficial actual del run vinculado. */
+    public ControlRun consultarEstadoActual() {
+        verificarRunConfigurado();
+        ControlRun control = parserComun.parsearControl(cliente.consultarEstadoRun(runId));
+        actualizarEstado(control);
+        return control;
+    }
+
+    /** Solicita el cierre expreso de un run activo y registra el estado devuelto. */
+    public void cerrar() {
+        if (activo && runId != null && cliente != null) {
+            ControlRun control = parserComun.parsearControl(cliente.cerrarRun(runId));
+            if (actualizarEstado(control)) {
+                throw new IllegalStateException("DBA Lab dejó el run activo tras solicitar el cierre");
+            }
+        }
+    }
+
+    /** Devuelve el identificador del run actualmente vinculado. */
+    public String getRunId() {
+        return runId;
+    }
+
+    /** Devuelve el agentTypeId del participante asociado a este entorno. */
+    public String getAgentTypeId() {
+        return agentTypeId;
+    }
+
+    /** Devuelve la descripción del participante del rol actual en el reto. */
+    public ParticipanteInfo getParticipante() {
+        return participanteActual;
+    }
+
+    /** Devuelve el reto actualmente configurado. */
+    public RetoInfo getRetoActual() {
+        return retoActual;
     }
 
     /** Devuelve el último estado de control recibido del servidor. */
@@ -65,11 +126,12 @@ public abstract class EntornoDBA {
     }
 
     /**
-     * Consulta un sensor del entorno y verifica automáticamente si el run sigue activo.
+     * Consulta un sensor del participante actual y verifica si el run sigue activo.
      */
     protected Optional<String> leerSensorActivo(String sensorId) {
+        verificarRunConfigurado();
         Optional<String> resultado = Optional.empty();
-        String lectura = cliente.consultarSensor(runId, sensorId);
+        String lectura = cliente.consultarSensor(runId, agentTypeId, sensorId);
 
         if (actualizarEstado(parserComun.parsearControl(lectura))) {
             resultado = Optional.of(lectura);
@@ -79,24 +141,38 @@ public abstract class EntornoDBA {
     }
 
     /**
-     * Envía una acción al servidor y verifica tanto el estado del run como si la acción fue aplicada.
+     * Envía una acción sin campo request y devuelve el {@link AccionResultado} completo.
      */
-    protected boolean enviarAccion(String actionCode) {
-        boolean seguir = false;
-        var resultado = parserComun.parsearResultadoAccion(cliente.ejecutarAccion(runId, actionCode));
+    protected AccionResultado enviarAccion(String actionCode) {
+        return enviarAccion(actionCode, null);
+    }
 
-        if (actualizarEstado(resultado.control())) {
-            if (!resultado.isAplicada()) {
-                throw new IllegalStateException("Acción rechazada: " + resultado.reasonCode());
-            }
-            seguir = true;
+    /**
+     * Envía una acción segura (con reintentos en RUN_BUSY y recuperación en RESULT_UNCONFIRMED)
+     * y devuelve el {@link AccionResultado} completo para que el rol gestione su resultado.
+     */
+    protected AccionResultado enviarAccion(String actionCode, JsonObject request) {
+        verificarRunConfigurado();
+        AccionResultado resultado = cliente.ejecutarAccionSegura(
+                runId,
+                agentTypeId,
+                actionCode,
+                request,
+                ultimoActionIdConfirmado
+        );
+
+        if (resultado.actionId() != null) {
+            ultimoActionIdConfirmado = resultado.actionId();
+        }
+        if (resultado.control() != null) {
+            actualizarEstado(resultado.control());
         }
 
-        return seguir;
+        return resultado;
     }
 
     /** Actualiza el estado interno del run a partir del bloque 'control' y avisa si terminó. */
-    private boolean actualizarEstado(ControlRun control) {
+    protected boolean actualizarEstado(ControlRun control) {
         ultimoControl = control;
         if (control.isActivo()) {
             activo = true;
@@ -109,14 +185,17 @@ public abstract class EntornoDBA {
     }
 
     /**
-     * Consulta el estado oficial del run y la última acción registrada cuando ocurre un error.
+     * Consulta el estado oficial del run y la última acción registrada del participante cuando ocurre un error.
      */
     public void registrarDiagnosticoError() {
         if (runId != null && cliente != null) {
             try {
                 ControlRun estado = parserComun.parsearControl(cliente.consultarEstadoRun(runId));
-                System.err.println("Estado registrado: " + estado.status());
-                System.err.println("Última acción registrada: " + cliente.consultarUltimaAccion(runId));
+                System.err.println("Estado registrado: " + estado.status() + " (" + estado.reasonCode() + ")");
+                if (agentTypeId != null && !agentTypeId.isBlank()) {
+                    System.err.println("Última acción registrada (" + getRoleCode() + "): "
+                            + cliente.consultarUltimaAccion(runId, agentTypeId));
+                }
                 if (estado.isActivo()) {
                     System.err.println("Run activo: " + runId
                             + ". Consulta su estado antes de reanudarlo o cerrarlo expresamente.");
@@ -127,12 +206,19 @@ public abstract class EntornoDBA {
         }
     }
 
-    /** Devuelve el identificador del tipo de entorno en DBA Lab (p. ej. GRID_2D o THERMOSTAT). */
-    protected abstract String getTipoEntorno();
+    /** Comprueba que el entorno tiene cliente, participante y runId listos para operar. */
+    private void verificarRunConfigurado() {
+        if (cliente == null || agentTypeId == null || runId == null || runId.isBlank()) {
+            throw new IllegalStateException("El entorno no está vinculado a un runId y participante válidos");
+        }
+    }
 
-    /** Devuelve la lista de códigos de sensores que el reto debe ofrecer. */
+    /** Devuelve el roleCode en DBA Lab asociado a este entorno ("SANTA", "PRINCIPAL" o "RUDOLPH"). */
+    protected abstract String getRoleCode();
+
+    /** Devuelve la lista de códigos de sensores requeridos para este participante. */
     protected abstract List<String> getSensoresRequeridos();
 
-    /** Devuelve la lista de códigos de acciones que el reto debe soportar. */
+    /** Devuelve la lista de códigos de acciones requeridas para este participante. */
     protected abstract List<String> getAccionesRequeridas();
 }
