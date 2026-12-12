@@ -7,16 +7,23 @@ import grupo101.practica3.protocolo.EventoMensaje;
 import java.awt.BasicStroke;
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.Point;
+import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.event.ActionEvent;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.awt.event.MouseWheelEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
-import java.util.HashSet;
 import java.util.List;
 import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
@@ -28,7 +35,9 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.JTextPane;
+import javax.swing.JViewport;
 import javax.swing.KeyStroke;
+import javax.swing.ScrollPaneConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.text.BadLocationException;
 import javax.swing.text.Style;
@@ -39,7 +48,6 @@ import javax.swing.text.StyledDocument;
 public final class VisorGrid {
 
     private static final int TOTAL_RENOS = 8;
-    private static final int RADIO_SEGUIMIENTO = 18;
 
     private static final Color FONDO = new Color(15, 23, 42);
     private static final Color PANEL_SECUNDARIO = new Color(22, 33, 54);
@@ -69,6 +77,9 @@ public final class VisorGrid {
     private final JLabel resumen = etiqueta("Esperando respuesta de DBA Lab…", 13, TEXTO_PRINCIPAL, Font.PLAIN);
     private final JLabel estado = etiqueta("Iniciando", 13, TEXTO_ATENUADO, Font.PLAIN);
 
+    private final JButton botonZoomMenos = crearBoton("−");
+    private final JButton botonZoomMas = crearBoton("+");
+    private final JButton botonAjustar = crearBoton("Ajustar (0)");
     private final JButton botonCamara = crearBoton("Vista: Global (V)");
     private final JButton siguiente = crearBoton("Siguiente reto (S)");
     private final JButton limpiarChat = crearBoton("Limpiar");
@@ -116,9 +127,18 @@ public final class VisorGrid {
 
         JPanel controlesDerecha = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         controlesDerecha.setOpaque(false);
+        botonZoomMenos.setToolTipText("Alejar (− o rueda hacia abajo)");
+        botonZoomMas.setToolTipText("Acercar (+ o rueda hacia arriba)");
+        botonAjustar.setToolTipText("Encajar el mapa completo en pantalla (0)");
+        botonZoomMenos.addActionListener(e -> tablero.aplicarZoomCentro(1.0 / Tablero.FACTOR_ZOOM));
+        botonZoomMas.addActionListener(e -> tablero.aplicarZoomCentro(Tablero.FACTOR_ZOOM));
+        botonAjustar.addActionListener(e -> activarVistaGlobal());
         botonCamara.addActionListener(e -> alternarCamara());
         siguiente.setEnabled(false);
         siguiente.addActionListener(e -> avanzar.run());
+        controlesDerecha.add(botonZoomMenos);
+        controlesDerecha.add(botonZoomMas);
+        controlesDerecha.add(botonAjustar);
         controlesDerecha.add(botonCamara);
         controlesDerecha.add(siguiente);
 
@@ -138,10 +158,26 @@ public final class VisorGrid {
     }
 
     private JSplitPane construirPanelCentral() {
+        JScrollPane scrollTablero = new JScrollPane(tablero,
+                ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
+                ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED);
+        scrollTablero.setBorder(null);
+        scrollTablero.setWheelScrollingEnabled(false);
+        scrollTablero.getViewport().setBackground(FONDO);
+        scrollTablero.getHorizontalScrollBar().setUnitIncrement(24);
+        scrollTablero.getVerticalScrollBar().setUnitIncrement(24);
+        scrollTablero.getViewport().addComponentListener(new ComponentAdapter() {
+            @Override
+            public void componentResized(ComponentEvent evento) {
+                tablero.alRedimensionarViewport();
+            }
+        });
+        tablero.vincularScroll(scrollTablero, this::actualizarEtiquetaCamara);
+
         JPanel panelTablero = new JPanel(new BorderLayout());
         panelTablero.setBackground(FONDO);
         panelTablero.setBorder(BorderFactory.createLineBorder(BORDE_SUAVE, 1));
-        panelTablero.add(tablero, BorderLayout.CENTER);
+        panelTablero.add(scrollTablero, BorderLayout.CENTER);
 
         JPanel panelChat = construirPanelComunicacion();
 
@@ -191,7 +227,7 @@ public final class VisorGrid {
 
     private JPanel construirPie() {
         JLabel leyenda = etiqueta(
-                "A Buscador   ·   R1-8 Reno activo   ·   C Cabaña   ·   ✓ Recogido   ·   Azul Visitada   ·   Gris Libre   ·   Marrón Muro",
+                "A Buscador · R1-8 Reno · C Cabaña · ✓ Recogido · Rueda/+/-: zoom · Arrastrar/barras: mover · V: seguir · 0: ajustar",
                 12, TEXTO_ATENUADO, Font.PLAIN);
         JPanel pie = new JPanel(new BorderLayout(0, 6));
         pie.setOpaque(false);
@@ -222,16 +258,54 @@ public final class VisorGrid {
                 alternarCamara();
             }
         });
+
+        inputMap.put(KeyStroke.getKeyStroke("pressed 0"), "ajustarVista");
+        inputMap.put(KeyStroke.getKeyStroke("pressed NUMPAD0"), "ajustarVista");
+        actionMap.put("ajustarVista", new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent evento) {
+                activarVistaGlobal();
+            }
+        });
+
+        inputMap.put(KeyStroke.getKeyStroke("pressed PLUS"), "acercar");
+        inputMap.put(KeyStroke.getKeyStroke("pressed EQUALS"), "acercar");
+        inputMap.put(KeyStroke.getKeyStroke("pressed ADD"), "acercar");
+        inputMap.put(KeyStroke.getKeyStroke("typed +"), "acercar");
+        actionMap.put("acercar", new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent evento) {
+                tablero.aplicarZoomCentro(Tablero.FACTOR_ZOOM);
+            }
+        });
+
+        inputMap.put(KeyStroke.getKeyStroke("pressed MINUS"), "alejar");
+        inputMap.put(KeyStroke.getKeyStroke("pressed SUBTRACT"), "alejar");
+        inputMap.put(KeyStroke.getKeyStroke("typed -"), "alejar");
+        actionMap.put("alejar", new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent evento) {
+                tablero.aplicarZoomCentro(1.0 / Tablero.FACTOR_ZOOM);
+            }
+        });
     }
 
     private void alternarCamara() {
-        tablero.seguirAgente = !tablero.seguirAgente;
-        if (tablero.seguirAgente) {
-            botonCamara.setText("Vista: Seguir agente (V)");
-        } else {
-            botonCamara.setText("Vista: Global (V)");
+        tablero.alternarModoSeguimiento();
+        actualizarEtiquetaCamara();
+    }
+
+    private void activarVistaGlobal() {
+        tablero.activarModoGlobal();
+        actualizarEtiquetaCamara();
+    }
+
+    private void actualizarEtiquetaCamara() {
+        switch (tablero.modo()) {
+            case GLOBAL -> botonCamara.setText("Vista: Global (V)");
+            case SEGUIR_AGENTE -> botonCamara.setText("Vista: Seguir (V)");
+            case LIBRE -> botonCamara.setText("Vista: Libre (V)");
         }
-        tablero.repaint();
     }
 
     public void mostrar() {
@@ -252,8 +326,8 @@ public final class VisorGrid {
             progresoMision.setText("Fase: Iniciando   ·   Renos: 0 / " + TOTAL_RENOS + "   ·   Cabaña: Pendiente");
             resumen.setText("Esperando respuesta de DBA Lab…");
             estado.setText("Iniciando");
-            tablero.vista = null;
-            tablero.repaint();
+            tablero.reiniciarVista();
+            actualizarEtiquetaCamara();
             limpiarMensajesInterno();
         });
     }
@@ -287,8 +361,7 @@ public final class VisorGrid {
                 resumen.setText(textoModo + "   ·   Siguiente: " + textoSiguiente
                         + "   ·   Pasos: " + vista.movimientos() + "   ·   Energía: " + textoEnergia);
                 estado.setText(vista.estado());
-                tablero.vista = vista;
-                tablero.repaint();
+                tablero.actualizarVista(vista);
             }
         });
     }
@@ -409,15 +482,332 @@ public final class VisorGrid {
         return boton;
     }
 
-    /** Panel de renderizado del tablero optimizado para trabajar en O(celdas conocidas). */
+    /** Panel de renderizado del tablero con zoom continuo, scroll y arrastre en O(celdas conocidas). */
     private static final class Tablero extends JPanel {
 
+        private enum ModoCamara {
+            GLOBAL,
+            SEGUIR_AGENTE,
+            LIBRE
+        }
+
+        private static final int MARGEN_PX = 16;
+        private static final double ESCALA_MIN_GLOBAL = 0.05;
+        private static final double ESCALA_MIN_MANUAL = 0.20;
+        private static final double ESCALA_MAX = 48.0;
+        private static final double ESCALA_SEGUIMIENTO_DEFECTO = 14.0;
+        private static final double FACTOR_ZOOM = 1.25;
+
         private VistaGrid vista;
-        private boolean seguirAgente;
+        private RangoVista rangoActual;
+        private ModoCamara modo = ModoCamara.GLOBAL;
+        private double escalaManual = ESCALA_SEGUIMIENTO_DEFECTO;
+        private double escalaActual = 1.0;
+
+        private JScrollPane scrollPane;
+        private Runnable alCambiarModo;
+
+        private boolean arrastrando;
+        private int arrastreScreenX;
+        private int arrastreScreenY;
+        private Point arrastreViewPos;
 
         Tablero() {
             setPreferredSize(new Dimension(660, 500));
             setBackground(FONDO);
+            registrarEventosRaton();
+        }
+
+        void vincularScroll(JScrollPane scroll, Runnable callbackModo) {
+            this.scrollPane = scroll;
+            this.alCambiarModo = callbackModo;
+        }
+
+        ModoCamara modo() {
+            return modo;
+        }
+
+        void reiniciarVista() {
+            vista = null;
+            rangoActual = null;
+            modo = ModoCamara.GLOBAL;
+            escalaManual = ESCALA_SEGUIMIENTO_DEFECTO;
+            escalaActual = 1.0;
+            actualizarDimensionPreferida();
+            repaint();
+        }
+
+        void alternarModoSeguimiento() {
+            if (modo == ModoCamara.GLOBAL) {
+                modo = ModoCamara.SEGUIR_AGENTE;
+                if (escalaManual < 6.0) {
+                    escalaManual = ESCALA_SEGUIMIENTO_DEFECTO;
+                }
+                actualizarDimensionPreferida();
+                validarScroll();
+                centrarEnAgente();
+            } else {
+                modo = ModoCamara.GLOBAL;
+                actualizarDimensionPreferida();
+                validarScroll();
+            }
+            repaint();
+        }
+
+        void activarModoGlobal() {
+            modo = ModoCamara.GLOBAL;
+            actualizarDimensionPreferida();
+            validarScroll();
+            repaint();
+        }
+
+        void alRedimensionarViewport() {
+            actualizarDimensionPreferida();
+            if (modo == ModoCamara.SEGUIR_AGENTE) {
+                validarScroll();
+                centrarEnAgente();
+            }
+            repaint();
+        }
+
+        void actualizarVista(VistaGrid nuevaVista) {
+            RangoVista rangoPrevio = rangoActual;
+            this.vista = nuevaVista;
+            this.rangoActual = calcularRango(nuevaVista);
+
+            boolean cambioTamano = actualizarDimensionPreferida();
+            if (cambioTamano) {
+                validarScroll();
+            }
+
+            if (modo == ModoCamara.SEGUIR_AGENTE) {
+                centrarEnAgente();
+            } else if (modo == ModoCamara.LIBRE && rangoPrevio != null && rangoActual != null) {
+                int deltaMinX = rangoPrevio.minX() - rangoActual.minX();
+                int deltaMinY = rangoPrevio.minY() - rangoActual.minY();
+                if (deltaMinX != 0 || deltaMinY != 0) {
+                    compensarDesplazamientoOrigen(deltaMinX, deltaMinY);
+                }
+            }
+            repaint();
+        }
+
+        void aplicarZoomCentro(double factor) {
+            if (vista == null || rangoActual == null || scrollPane == null) {
+                return;
+            }
+            JViewport vp = scrollPane.getViewport();
+            Point pos = vp.getViewPosition();
+            Dimension ext = vp.getExtentSize();
+            aplicarZoomEnPunto(factor, pos.x + ext.width / 2, pos.y + ext.height / 2);
+        }
+
+        private void registrarEventosRaton() {
+            addMouseWheelListener(this::alGirarRueda);
+            var adaptadorArrastre = new MouseAdapter() {
+                @Override
+                public void mousePressed(MouseEvent e) {
+                    alPulsarRaton(e);
+                }
+
+                @Override
+                public void mouseDragged(MouseEvent e) {
+                    alArrastrarRaton(e);
+                }
+
+                @Override
+                public void mouseReleased(MouseEvent e) {
+                    alSoltarRaton();
+                }
+            };
+            addMouseListener(adaptadorArrastre);
+            addMouseMotionListener(adaptadorArrastre);
+        }
+
+        private void alGirarRueda(MouseWheelEvent e) {
+            if (vista == null || rangoActual == null || e.getWheelRotation() == 0) {
+                return;
+            }
+            double factor = e.getWheelRotation() < 0 ? FACTOR_ZOOM : (1.0 / FACTOR_ZOOM);
+            aplicarZoomEnPunto(factor, e.getX(), e.getY());
+        }
+
+        private void alPulsarRaton(MouseEvent e) {
+            if (!SwingUtilities.isLeftMouseButton(e) || scrollPane == null) {
+                return;
+            }
+            arrastrando = true;
+            arrastreScreenX = e.getXOnScreen();
+            arrastreScreenY = e.getYOnScreen();
+            arrastreViewPos = new Point(scrollPane.getViewport().getViewPosition());
+            setCursor(Cursor.getPredefinedCursor(Cursor.MOVE_CURSOR));
+        }
+
+        private void alArrastrarRaton(MouseEvent e) {
+            if (!arrastrando || scrollPane == null || arrastreViewPos == null) {
+                return;
+            }
+            if (modo == ModoCamara.SEGUIR_AGENTE) {
+                modo = ModoCamara.LIBRE;
+                notificarCambioModo();
+            }
+            int dx = e.getXOnScreen() - arrastreScreenX;
+            int dy = e.getYOnScreen() - arrastreScreenY;
+            moverViewport(arrastreViewPos.x - dx, arrastreViewPos.y - dy);
+        }
+
+        private void alSoltarRaton() {
+            arrastrando = false;
+            arrastreViewPos = null;
+            setCursor(Cursor.getDefaultCursor());
+        }
+
+        private void aplicarZoomEnPunto(double factor, int mouseX, int mouseY) {
+            if (vista == null || rangoActual == null || scrollPane == null) {
+                return;
+            }
+            JViewport vp = scrollPane.getViewport();
+            Point viewPosPrevio = vp.getViewPosition();
+            int offsetViewportX = mouseX - viewPosPrevio.x;
+            int offsetViewportY = mouseY - viewPosPrevio.y;
+
+            double escalaPrevia = escalaActual;
+            Dimension tamanoPrevio = getTamanoActual();
+            double origenPrevioX = calcularOrigen(tamanoPrevio.width, rangoActual.columnas(), escalaPrevia);
+            double origenPrevioY = calcularOrigen(tamanoPrevio.height, rangoActual.filas(), escalaPrevia);
+            double mundoX = (mouseX - origenPrevioX) / escalaPrevia;
+            double mundoY = (mouseY - origenPrevioY) / escalaPrevia;
+
+            if (modo == ModoCamara.GLOBAL) {
+                modo = ModoCamara.LIBRE;
+                escalaManual = limitarEscalaManual(escalaPrevia * factor);
+                notificarCambioModo();
+            } else {
+                escalaManual = limitarEscalaManual(escalaManual * factor);
+            }
+
+            actualizarDimensionPreferida();
+            validarScroll();
+
+            if (modo == ModoCamara.SEGUIR_AGENTE) {
+                centrarEnAgente();
+            } else {
+                Dimension nuevoTamano = getTamanoActual();
+                double nuevoOrigenX = calcularOrigen(nuevoTamano.width, rangoActual.columnas(), escalaActual);
+                double nuevoOrigenY = calcularOrigen(nuevoTamano.height, rangoActual.filas(), escalaActual);
+                int nuevoViewX = (int) Math.round(nuevoOrigenX + mundoX * escalaActual - offsetViewportX);
+                int nuevoViewY = (int) Math.round(nuevoOrigenY + mundoY * escalaActual - offsetViewportY);
+                moverViewport(nuevoViewX, nuevoViewY);
+            }
+            repaint();
+        }
+
+        private boolean actualizarDimensionPreferida() {
+            Dimension viewport = getTamanoViewport();
+            int anchoMin = Math.max(1, viewport.width);
+            int altoMin = Math.max(1, viewport.height);
+
+            Dimension nuevoPref;
+            if (rangoActual == null) {
+                escalaActual = modo == ModoCamara.GLOBAL ? 1.0 : escalaManual;
+                nuevoPref = new Dimension(anchoMin, altoMin);
+            } else if (modo == ModoCamara.GLOBAL) {
+                double availW = Math.max(1.0, anchoMin - 2.0 * MARGEN_PX);
+                double availH = Math.max(1.0, altoMin - 2.0 * MARGEN_PX);
+                escalaActual = Math.max(
+                        ESCALA_MIN_GLOBAL,
+                        Math.min(ESCALA_MAX, Math.min(availW / rangoActual.columnas(), availH / rangoActual.filas())));
+                nuevoPref = new Dimension(anchoMin, altoMin);
+            } else {
+                escalaActual = escalaManual;
+                int prefW = Math.max(anchoMin, (int) Math.ceil(rangoActual.columnas() * escalaActual) + 2 * MARGEN_PX);
+                int prefH = Math.max(altoMin, (int) Math.ceil(rangoActual.filas() * escalaActual) + 2 * MARGEN_PX);
+                nuevoPref = new Dimension(prefW, prefH);
+            }
+
+            boolean cambiado = !nuevoPref.equals(getPreferredSize());
+            if (cambiado) {
+                setPreferredSize(nuevoPref);
+                revalidate();
+            }
+            return cambiado;
+        }
+
+        private void validarScroll() {
+            if (scrollPane != null) {
+                scrollPane.validate();
+            }
+        }
+
+        private void centrarEnAgente() {
+            if (scrollPane == null || vista == null || vista.posicion() == null || rangoActual == null) {
+                return;
+            }
+            Dimension tamano = getTamanoActual();
+            double origenX = calcularOrigen(tamano.width, rangoActual.columnas(), escalaActual);
+            double origenY = calcularOrigen(tamano.height, rangoActual.filas(), escalaActual);
+            Posicion p = vista.posicion();
+            double cx = origenX + (p.x() - rangoActual.minX() + 0.5) * escalaActual;
+            double cy = origenY + (p.y() - rangoActual.minY() + 0.5) * escalaActual;
+
+            Dimension ext = scrollPane.getViewport().getExtentSize();
+            moverViewport((int) Math.round(cx - ext.width / 2.0), (int) Math.round(cy - ext.height / 2.0));
+        }
+
+        private void compensarDesplazamientoOrigen(int deltaMinX, int deltaMinY) {
+            if (scrollPane == null) {
+                return;
+            }
+            Point actual = scrollPane.getViewport().getViewPosition();
+            int nuevoX = (int) Math.round(actual.x + deltaMinX * escalaActual);
+            int nuevoY = (int) Math.round(actual.y + deltaMinY * escalaActual);
+            moverViewport(nuevoX, nuevoY);
+        }
+
+        private void moverViewport(int x, int y) {
+            if (scrollPane == null) {
+                return;
+            }
+            JViewport vp = scrollPane.getViewport();
+            Dimension ext = vp.getExtentSize();
+            Dimension vistaDim = getTamanoActual();
+            int maxX = Math.max(0, vistaDim.width - ext.width);
+            int maxY = Math.max(0, vistaDim.height - ext.height);
+            int clampedX = Math.max(0, Math.min(x, maxX));
+            int clampedY = Math.max(0, Math.min(y, maxY));
+            Point actual = vp.getViewPosition();
+            if (actual.x != clampedX || actual.y != clampedY) {
+                vp.setViewPosition(new Point(clampedX, clampedY));
+            }
+        }
+
+        private Dimension getTamanoViewport() {
+            if (scrollPane != null) {
+                Dimension ext = scrollPane.getViewport().getExtentSize();
+                if (ext.width > 0 && ext.height > 0) {
+                    return ext;
+                }
+            }
+            return new Dimension(Math.max(1, getWidth()), Math.max(1, getHeight()));
+        }
+
+        private Dimension getTamanoActual() {
+            Dimension pref = getPreferredSize();
+            return new Dimension(Math.max(getWidth(), pref.width), Math.max(getHeight(), pref.height));
+        }
+
+        private void notificarCambioModo() {
+            if (alCambiarModo != null) {
+                alCambiarModo.run();
+            }
+        }
+
+        private static double limitarEscalaManual(double escala) {
+            return Math.max(ESCALA_MIN_MANUAL, Math.min(ESCALA_MAX, escala));
+        }
+
+        private static double calcularOrigen(int anchoPanel, int celdas, double escala) {
+            return Math.max((double) MARGEN_PX, (anchoPanel - celdas * escala) / 2.0);
         }
 
         @Override
@@ -427,110 +817,138 @@ public final class VisorGrid {
                 return;
             }
 
-            RangoVista rango = calcularRango();
+            RangoVista rango = rangoActual != null ? rangoActual : calcularRango(vista);
             if (rango == null) {
                 return;
             }
 
-            int columnas = rango.maxX - rango.minX + 1;
-            int filas = rango.maxY - rango.minY + 1;
-            int lado = Math.max(1, Math.min(48, Math.min(getWidth() / columnas, getHeight() / filas)));
-            int origenX = (getWidth() - lado * columnas) / 2;
-            int origenY = (getHeight() - lado * filas) / 2;
+            int columnas = rango.columnas();
+            int filas = rango.filas();
+            double escala;
+            if (modo == ModoCamara.GLOBAL) {
+                double availW = Math.max(1.0, getWidth() - 2.0 * MARGEN_PX);
+                double availH = Math.max(1.0, getHeight() - 2.0 * MARGEN_PX);
+                escala = Math.max(ESCALA_MIN_GLOBAL, Math.min(ESCALA_MAX, Math.min(availW / columnas, availH / filas)));
+            } else {
+                escala = escalaManual;
+            }
+            escalaActual = escala;
+
+            double origenX = calcularOrigen(getWidth(), columnas, escala);
+            double origenY = calcularOrigen(getHeight(), filas, escala);
+            int tamano = escala >= 6.0 ? Math.max(1, (int) Math.round(escala) - 2) : Math.max(1, (int) Math.ceil(escala));
+            int arco = escala >= 8.0 ? 5 : 0;
+            int ladoCelda = Math.max(1, (int) Math.round(escala));
 
             Graphics2D g = (Graphics2D) original.create();
             try {
-                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, Math.max(9, lado / 2)));
+                Rectangle clip = g.getClipBounds();
+                if (escala >= 6.0) {
+                    g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                }
 
                 // Fondo del área descubierta del mapa en una sola operación (evita O(W*H)).
                 g.setColor(DESCONOCIDA);
-                g.fillRect(origenX, origenY, lado * columnas, lado * filas);
-
-                int arco = lado >= 8 ? 5 : 0;
-                int tamano = Math.max(1, lado - (lado >= 6 ? 2 : 0));
+                g.fillRect(
+                        (int) Math.floor(origenX),
+                        (int) Math.floor(origenY),
+                        Math.max(1, (int) Math.ceil(columnas * escala)),
+                        Math.max(1, (int) Math.ceil(filas * escala)));
 
                 for (Posicion pos : vista.libres()) {
-                    dibujarCelda(g, pos, rango, origenX, origenY, lado, tamano, arco, LIBRE);
+                    dibujarCelda(g, clip, pos, rango, origenX, origenY, escala, tamano, arco, LIBRE);
                 }
                 for (Posicion pos : vista.visitadas()) {
-                    dibujarCelda(g, pos, rango, origenX, origenY, lado, tamano, arco, VISITADA);
+                    dibujarCelda(g, clip, pos, rango, origenX, origenY, escala, tamano, arco, VISITADA);
                 }
                 for (Posicion pos : vista.bloqueadas()) {
-                    dibujarCelda(g, pos, rango, origenX, origenY, lado, tamano, arco, MURO);
+                    dibujarCelda(g, clip, pos, rango, origenX, origenY, escala, tamano, arco, MURO);
                 }
+
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, Math.max(9, ladoCelda / 2)));
 
                 List<Posicion> recogidos = vista.renosRecogidos();
                 for (int i = 0; i < recogidos.size(); i++) {
                     Posicion pos = recogidos.get(i);
-                    dibujarCelda(g, pos, rango, origenX, origenY, lado, tamano, arco, RENO_RECOGIDO);
-                    dibujarEtiquetaCelda(g, pos, rango, origenX, origenY, lado, "✓");
+                    dibujarCelda(g, clip, pos, rango, origenX, origenY, escala, tamano, arco, RENO_RECOGIDO);
+                    dibujarEtiquetaCelda(g, pos, rango, origenX, origenY, escala, ladoCelda, "✓");
+                    dibujarPuntoSiPequeno(g, pos, rango, origenX, origenY, escala, RENO_RECOGIDO);
                 }
 
                 Posicion objetivo = vista.objetivo();
                 if (objetivo != null) {
                     Color colorObj = vista.tipoObjetivo() == TipoObjetivo.CABANA ? CABANA : RENO;
-                    dibujarCelda(g, objetivo, rango, origenX, origenY, lado, tamano, arco, colorObj);
-                    String etiquetaObj = etiquetaObjetivo();
-                    dibujarEtiquetaCelda(g, objetivo, rango, origenX, origenY, lado, etiquetaObj);
-                    dibujarHaloSiPequeno(g, objetivo, rango, origenX, origenY, lado, colorObj);
+                    dibujarCelda(g, clip, objetivo, rango, origenX, origenY, escala, tamano, arco, colorObj);
+                    dibujarEtiquetaCelda(g, objetivo, rango, origenX, origenY, escala, ladoCelda, etiquetaObjetivo());
+                    dibujarHaloSiPequeno(g, objetivo, rango, origenX, origenY, escala, colorObj);
                 }
 
                 Posicion agente = vista.posicion();
                 if (agente != null) {
-                    dibujarCelda(g, agente, rango, origenX, origenY, lado, tamano, arco, AGENTE);
+                    dibujarCelda(g, clip, agente, rango, origenX, origenY, escala, tamano, arco, AGENTE);
                     String marcaAgente = agente.equals(objetivo) ? "✓" : "A";
-                    dibujarEtiquetaCelda(g, agente, rango, origenX, origenY, lado, marcaAgente);
-                    dibujarHaloSiPequeno(g, agente, rango, origenX, origenY, lado, AGENTE);
+                    dibujarEtiquetaCelda(g, agente, rango, origenX, origenY, escala, ladoCelda, marcaAgente);
+                    dibujarHaloSiPequeno(g, agente, rango, origenX, origenY, escala, AGENTE);
                 }
             } finally {
                 g.dispose();
             }
         }
 
-        private RangoVista calcularRango() {
-            if (seguirAgente && vista.posicion() != null) {
-                Posicion p = vista.posicion();
-                return new RangoVista(
-                        p.x() - RADIO_SEGUIMIENTO,
-                        p.x() + RADIO_SEGUIMIENTO,
-                        p.y() - RADIO_SEGUIMIENTO,
-                        p.y() + RADIO_SEGUIMIENTO);
-            }
-
-            var celdas = new HashSet<Posicion>(vista.libres());
-            celdas.addAll(vista.bloqueadas());
-            celdas.addAll(vista.renosRecogidos());
-            if (vista.posicion() != null) {
-                celdas.add(vista.posicion());
-            }
-            if (vista.objetivo() != null) {
-                celdas.add(vista.objetivo());
-            }
-            if (celdas.isEmpty()) {
+        private static RangoVista calcularRango(VistaGrid v) {
+            if (v == null) {
                 return null;
             }
+            int[] limites = {Integer.MAX_VALUE, Integer.MIN_VALUE, Integer.MAX_VALUE, Integer.MIN_VALUE};
+            expandirLimites(limites, v.libres());
+            expandirLimites(limites, v.visitadas());
+            expandirLimites(limites, v.bloqueadas());
+            expandirLimites(limites, v.renosRecogidos());
+            expandirLimite(limites, v.posicion());
+            expandirLimite(limites, v.objetivo());
 
-            int minX = Integer.MAX_VALUE;
-            int maxX = Integer.MIN_VALUE;
-            int minY = Integer.MAX_VALUE;
-            int maxY = Integer.MIN_VALUE;
-            for (Posicion c : celdas) {
-                if (c.x() < minX) minX = c.x();
-                if (c.x() > maxX) maxX = c.x();
-                if (c.y() < minY) minY = c.y();
-                if (c.y() > maxY) maxY = c.y();
+            if (limites[0] > limites[1]) {
+                return null;
             }
-            return new RangoVista(minX, maxX, minY, maxY);
+            return new RangoVista(limites[0], limites[1], limites[2], limites[3]);
         }
 
-        private void dibujarCelda(Graphics2D g, Posicion pos, RangoVista rango,
-                int origenX, int origenY, int lado, int tamano, int arco, Color color) {
+        private static void expandirLimites(int[] limites, Iterable<Posicion> posiciones) {
+            for (Posicion pos : posiciones) {
+                expandirLimite(limites, pos);
+            }
+        }
+
+        private static void expandirLimite(int[] limites, Posicion pos) {
+            if (pos == null) {
+                return;
+            }
+            if (pos.x() < limites[0]) {
+                limites[0] = pos.x();
+            }
+            if (pos.x() > limites[1]) {
+                limites[1] = pos.x();
+            }
+            if (pos.y() < limites[2]) {
+                limites[2] = pos.y();
+            }
+            if (pos.y() > limites[3]) {
+                limites[3] = pos.y();
+            }
+        }
+
+        private void dibujarCelda(Graphics2D g, Rectangle clip, Posicion pos, RangoVista rango,
+                double origenX, double origenY, double escala, int tamano, int arco, Color color) {
             if (!rango.contiene(pos)) {
                 return;
             }
-            int px = origenX + lado * (pos.x() - rango.minX);
-            int py = origenY + lado * (pos.y() - rango.minY);
+            int px = (int) Math.floor(origenX + (pos.x() - rango.minX) * escala);
+            int py = (int) Math.floor(origenY + (pos.y() - rango.minY) * escala);
+            if (clip != null && (px + tamano < clip.x || px > clip.x + clip.width
+                    || py + tamano < clip.y || py > clip.y + clip.height)) {
+                return;
+            }
             g.setColor(color);
             if (arco > 0) {
                 g.fillRoundRect(px, py, tamano, tamano, arco, arco);
@@ -540,26 +958,38 @@ public final class VisorGrid {
         }
 
         private void dibujarEtiquetaCelda(Graphics2D g, Posicion pos, RangoVista rango,
-                int origenX, int origenY, int lado, String marca) {
-            if (lado < 14 || !rango.contiene(pos)) {
+                double origenX, double origenY, double escala, int ladoCelda, String marca) {
+            if (escala < 14.0 || !rango.contiene(pos)) {
                 return;
             }
-            int px = origenX + lado * (pos.x() - rango.minX);
-            int py = origenY + lado * (pos.y() - rango.minY);
+            int px = (int) Math.round(origenX + (pos.x() - rango.minX) * escala);
+            int py = (int) Math.round(origenY + (pos.y() - rango.minY) * escala);
             var fuente = g.getFontMetrics();
             g.setColor(FONDO);
-            g.drawString(marca, px + (lado - fuente.stringWidth(marca)) / 2,
-                    py + (lado + fuente.getAscent() - fuente.getDescent()) / 2);
+            g.drawString(marca, px + (ladoCelda - fuente.stringWidth(marca)) / 2,
+                    py + (ladoCelda + fuente.getAscent() - fuente.getDescent()) / 2);
+        }
+
+        private void dibujarPuntoSiPequeno(Graphics2D g, Posicion pos, RangoVista rango,
+                double origenX, double origenY, double escala, Color color) {
+            if (escala >= 8.0 || !rango.contiene(pos)) {
+                return;
+            }
+            int cx = (int) Math.round(origenX + (pos.x() - rango.minX + 0.5) * escala);
+            int cy = (int) Math.round(origenY + (pos.y() - rango.minY + 0.5) * escala);
+            g.setColor(color);
+            g.fillOval(cx - 2, cy - 2, 5, 5);
         }
 
         private void dibujarHaloSiPequeno(Graphics2D g, Posicion pos, RangoVista rango,
-                int origenX, int origenY, int lado, Color color) {
-            if (lado >= 8 || !rango.contiene(pos)) {
+                double origenX, double origenY, double escala, Color color) {
+            if (escala >= 8.0 || !rango.contiene(pos)) {
                 return;
             }
-            int cx = origenX + lado * (pos.x() - rango.minX) + lado / 2;
-            int cy = origenY + lado * (pos.y() - rango.minY) + lado / 2;
+            int cx = (int) Math.round(origenX + (pos.x() - rango.minX + 0.5) * escala);
+            int cy = (int) Math.round(origenY + (pos.y() - rango.minY + 0.5) * escala);
             g.setColor(color);
+            g.fillOval(cx - 2, cy - 2, 4, 4);
             g.setStroke(new BasicStroke(2f));
             g.drawOval(cx - 6, cy - 6, 12, 12);
         }
@@ -575,6 +1005,14 @@ public final class VisorGrid {
         }
 
         private record RangoVista(int minX, int maxX, int minY, int maxY) {
+            int columnas() {
+                return maxX - minX + 1;
+            }
+
+            int filas() {
+                return maxY - minY + 1;
+            }
+
             boolean contiene(Posicion p) {
                 return p.x() >= minX && p.x() <= maxX && p.y() >= minY && p.y() <= maxY;
             }
