@@ -37,8 +37,15 @@ public class EstrategiaRescateTest {
         probarNavegacionMultiobjetivoConMapaPersistente();
         probarTrampaEnUConRodeoYExploracion();
         probarRendimientoMapaGrande();
+        probarCruceSobrePisadasAnterioresSinRodeo();
+        probarObstaculoCuadradoYTrampaUProfundaConEnergia();
+        probarAtajoInicialBFSSinDesvios();
+        probarReconstruccionBumpersDesdeMapa();
         probarEntornoGridPorParticipanteYSinEnergia();
         System.out.println("[OK] Todas las pruebas de Bloque 1 (core/ + grid/) han pasado correctamente.");
+    }
+
+    private record ResultadoSimulacion(Posicion posicionFinal, int pasos) {
     }
 
     /** Verifica que EstrategiaHibridaGrid resuelve 3 objetivos seguidos conservando MapaGrid. */
@@ -113,6 +120,102 @@ public class EstrategiaRescateTest {
         asegurar(duracionMs < 1500L, "La decisión con caché/BFS debe ser rápida (tardó " + duracionMs + " ms)");
     }
 
+    /** Verifica que cruzar pisadas de un objetivo previo no provoca rodeos falsos ni pasos extra. */
+    private static void probarCruceSobrePisadasAnterioresSinRodeo() {
+        Set<Posicion> muros = Set.of();
+        MapaGrid mapa = new MapaGrid();
+        EstrategiaHibridaGrid estrategia = new EstrategiaHibridaGrid();
+
+        ResultadoSimulacion ida = navegarSimuladoConConteo(
+                new Posicion(0, 10), new Posicion(20, 10), 30, 30, muros, mapa, estrategia, 30);
+        asegurar(ida.posicionFinal().equals(new Posicion(20, 10)) && ida.pasos() == 20,
+                "La ida debe completarse en 20 pasos Manhattan");
+
+        estrategia.reiniciarParaNuevoObjetivo();
+        ResultadoSimulacion vuelta = navegarSimuladoConConteo(
+                ida.posicionFinal(), new Posicion(10, 0), 30, 30, muros, mapa, estrategia, 25);
+        asegurar(vuelta.posicionFinal().equals(new Posicion(10, 0)),
+                "Debe llegar al segundo objetivo cruzando pisadas anteriores");
+        asegurar(vuelta.pasos() == 20,
+                "Debe tardar exactamente 20 pasos Manhattan sin rodeos extra (tardó " + vuelta.pasos() + ")");
+    }
+
+    /** Verifica que Bug2 inteligente rodea bloques cuadrados y trampas en U profundas ahorrando energía. */
+    private static void probarObstaculoCuadradoYTrampaUProfundaConEnergia() {
+        Set<Posicion> cuadrado = new HashSet<>();
+        for (int x = 25; x <= 55; x++) {
+            for (int y = 25; y <= 55; y++) {
+                cuadrado.add(new Posicion(x, y));
+            }
+        }
+        MapaGrid mapaCuadrado = new MapaGrid();
+        EstrategiaHibridaGrid estCuadrado = new EstrategiaHibridaGrid();
+        Posicion metaCuadrado = new Posicion(70, 40);
+        ResultadoSimulacion resCuadrado = navegarSimuladoConConteo(
+                new Posicion(10, 40), metaCuadrado, 100, 100, cuadrado, mapaCuadrado, estCuadrado, 140);
+        asegurar(resCuadrado.posicionFinal().equals(metaCuadrado),
+                "Debe rodear el bloque cuadrado 30x30 dentro del presupuesto (pasos=" + resCuadrado.pasos() + ")");
+
+        Set<Posicion> trampaU = new HashSet<>();
+        for (int x = 30; x <= 70; x++) {
+            trampaU.add(new Posicion(x, 20));
+            trampaU.add(new Posicion(x, 50));
+        }
+        for (int y = 20; y <= 50; y++) {
+            trampaU.add(new Posicion(70, y));
+        }
+        MapaGrid mapaU = new MapaGrid();
+        EstrategiaHibridaGrid estU = new EstrategiaHibridaGrid();
+        Posicion metaU = new Posicion(85, 35);
+        ResultadoSimulacion resU = navegarSimuladoConConteo(
+                new Posicion(40, 35), metaU, 120, 80, trampaU, mapaU, estU, 180);
+        asegurar(resU.posicionFinal().equals(metaU),
+                "Debe escapar de la trampa en U profunda dentro del presupuesto (pasos=" + resU.pasos() + ")");
+    }
+
+    /** Verifica que al cambiar de objetivo aprovecha pasillos conocidos sin desvío mediante Atajo conocido · BFS. */
+    private static void probarAtajoInicialBFSSinDesvios() {
+        Set<Posicion> muros = Set.of(new Posicion(5, 1), new Posicion(5, 2));
+        MapaGrid mapa = new MapaGrid();
+        for (int x = 0; x <= 10; x++) {
+            Posicion p = new Posicion(x, 0);
+            mapa.registrarPaso(p, leerSensoresSimulados(p, 30, 30, muros));
+        }
+        for (int y = 1; y <= 10; y++) {
+            Posicion p = new Posicion(10, y);
+            mapa.registrarPaso(p, leerSensoresSimulados(p, 30, 30, muros));
+        }
+
+        EstrategiaHibridaGrid estrategia = new EstrategiaHibridaGrid();
+        estrategia.reiniciarParaNuevoObjetivo();
+        Posicion origen = new Posicion(0, 0);
+        Posicion destino = new Posicion(15, 10);
+        ObstaculosAdyacentes sensores = leerSensoresSimulados(origen, 30, 30, muros);
+        Optional<DireccionGrid> paso = estrategia.decidirMovimiento(origen, destino, sensores, mapa, 100);
+
+        asegurar(paso.isPresent(), "Debe encontrar un movimiento hacia el atajo BFS");
+        asegurar("Atajo conocido · BFS".equals(estrategia.modoActual()),
+                "Al cambiar de objetivo con corredor sin desvío debe usar 'Atajo conocido · BFS', pero usó: "
+                        + estrategia.modoActual());
+    }
+
+    /** Verifica la reconstrucción local de bumpers desde MapaGrid solo cuando las 4 vecinas son conocidas. */
+    private static void probarReconstruccionBumpersDesdeMapa() {
+        MapaGrid mapa = new MapaGrid();
+        Posicion centro = new Posicion(5, 5);
+        asegurar(mapa.leerObstaculosConocidos(centro).isEmpty(),
+                "En mapa vacío no debe reconstruir bumpers");
+
+        ObstaculosAdyacentes esperado = new ObstaculosAdyacentes(true, false, true, false);
+        mapa.registrarPaso(centro, esperado);
+
+        Optional<ObstaculosAdyacentes> reconstruido = mapa.leerObstaculosConocidos(centro);
+        asegurar(reconstruido.isPresent() && reconstruido.get().equals(esperado),
+                "Debe reconstruir los bumpers exactos cuando las 4 vecinas ya están confirmadas");
+        asegurar(mapa.leerObstaculosConocidos(new Posicion(6, 5)).isEmpty(),
+                "No debe reconstruir bumpers si alguna celda vecina sigue siendo desconocida");
+    }
+
     /** Verifica EntornoGrid: compatibilidad, rutas /agents/102, energía opcional y retorno AccionResultado. */
     private static void probarEntornoGridPorParticipanteYSinEnergia() throws Exception {
         AtomicInteger llamadasEnergia = new AtomicInteger(0);
@@ -179,6 +282,20 @@ public class EstrategiaRescateTest {
             MapaGrid mapa,
             EstrategiaHibridaGrid estrategia,
             int maxPasos) {
+        return navegarSimuladoConConteo(inicio, destino, ancho, alto, muros, mapa, estrategia, maxPasos)
+                .posicionFinal();
+    }
+
+    /** Simula la navegación local devolviendo tanto la posición final como el total de pasos dados. */
+    private static ResultadoSimulacion navegarSimuladoConConteo(
+            Posicion inicio,
+            Posicion destino,
+            int ancho,
+            int alto,
+            Set<Posicion> muros,
+            MapaGrid mapa,
+            EstrategiaHibridaGrid estrategia,
+            int maxPasos) {
 
         Posicion actual = inicio;
         int pasos = 0;
@@ -187,7 +304,7 @@ public class EstrategiaRescateTest {
             ObstaculosAdyacentes sensores = leerSensoresSimulados(actual, ancho, alto, muros);
             mapa.registrarPaso(actual, sensores);
             Optional<DireccionGrid> decision = estrategia.decidirMovimiento(
-                    actual, destino, sensores, mapa, Integer.MAX_VALUE);
+                    actual, destino, sensores, mapa, maxPasos - pasos);
             asegurar(decision.isPresent(), "La estrategia se bloqueó antes de llegar a " + destino + " en " + actual);
             DireccionGrid dir = decision.get();
             asegurar(!sensores.bloquea(dir), "La estrategia eligió un paso bloqueado: " + dir);
@@ -195,7 +312,7 @@ public class EstrategiaRescateTest {
             pasos++;
         }
 
-        return actual;
+        return new ResultadoSimulacion(actual, pasos);
     }
 
     /** Calcula los bumpers simulados considerando límites [0..ancho-1, 0..alto-1] y muros. */

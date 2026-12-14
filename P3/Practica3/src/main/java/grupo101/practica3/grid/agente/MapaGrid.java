@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /** Memoria de las celdas confirmadas por las percepciones de un run. */
@@ -62,6 +63,33 @@ public class MapaGrid {
             }
         }
         return frontera;
+    }
+
+    /**
+     * Reconstruye los obstáculos adyacentes desde el mapa si las cuatro celdas vecinas
+     * ya están confirmadas como libres u obstáculos (evita consultar bumpers repetidamente).
+     */
+    public Optional<ObstaculosAdyacentes> leerObstaculosConocidos(Posicion posicion) {
+        Optional<ObstaculosAdyacentes> resultado = Optional.empty();
+        if (posicion != null) {
+            boolean todasConocidas = true;
+            DireccionGrid[] direcciones = DireccionGrid.values();
+            int i = 0;
+            while (i < direcciones.length && todasConocidas) {
+                Posicion vecina = direcciones[i].desde(posicion);
+                todasConocidas = esLibre(vecina) || esObstaculo(vecina);
+                i++;
+            }
+            if (todasConocidas) {
+                resultado = Optional.of(new ObstaculosAdyacentes(
+                        esObstaculo(DireccionGrid.NORTE.desde(posicion)),
+                        esObstaculo(DireccionGrid.ESTE.desde(posicion)),
+                        esObstaculo(DireccionGrid.SUR.desde(posicion)),
+                        esObstaculo(DireccionGrid.OESTE.desde(posicion))
+                ));
+            }
+        }
+        return resultado;
     }
 
     /** Construye una instantánea simple del mapa para compatibilidad con vistas básicas. */

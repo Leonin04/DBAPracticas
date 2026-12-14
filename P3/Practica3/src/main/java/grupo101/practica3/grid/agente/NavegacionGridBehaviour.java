@@ -55,6 +55,9 @@ public class NavegacionGridBehaviour extends Behaviour {
     private boolean santaTerminado;
     private boolean runTerminadoEnServidor;
     private int pasosEnMision;
+    private Posicion posicionConocida;
+    private Energia energiaConocida;
+    private boolean requiereSincronizacionSensores = true;
 
     /** Crea el comportamiento coordinador de misión del Buscador. */
     public NavegacionGridBehaviour(
@@ -187,6 +190,7 @@ public class NavegacionGridBehaviour extends Behaviour {
         if (primero.isPresent()) {
             objetivoActual = primero.get();
             estrategia.reiniciarParaNuevoObjetivo();
+            requiereSincronizacionSensores = true;
             agente.establecerObjetivo(objetivoActual);
             estado = Estado.NAVEGAR;
         } else {
@@ -200,18 +204,19 @@ public class NavegacionGridBehaviour extends Behaviour {
             marcarEstadoDesdeControl("Run inactivo durante la navegación");
             estado = Estado.CERRAR_SISTEMA;
         } else {
-            Optional<Posicion> posicion = entorno.leerPosicion();
+            Optional<Posicion> posicion = obtenerPosicionActual();
             Optional<ObstaculosAdyacentes> adyacentes = posicion.isPresent()
-                    ? entorno.leerObstaculos()
+                    ? obtenerObstaculosActuales(posicion.get())
                     : Optional.empty();
             Optional<Energia> energia = adyacentes.isPresent()
-                    ? entorno.leerEnergia()
+                    ? obtenerEnergiaActual()
                     : Optional.empty();
 
             if (posicion.isEmpty() || adyacentes.isEmpty() || energia.isEmpty()) {
                 marcarEstadoDesdeControl("Run cerrado al leer sensores");
                 estado = Estado.CERRAR_SISTEMA;
             } else {
+                requiereSincronizacionSensores = false;
                 Posicion actual = posicion.get();
                 ObstaculosAdyacentes sensores = adyacentes.get();
                 Energia lecturaEnergia = energia.get();
@@ -229,6 +234,36 @@ public class NavegacionGridBehaviour extends Behaviour {
                 }
             }
         }
+    }
+
+    /** Lee {@code grid.position} solo al inicio/resincronización; entre pasos usa la posición conocida. */
+    private Optional<Posicion> obtenerPosicionActual() {
+        Optional<Posicion> resultado;
+        if (requiereSincronizacionSensores || posicionConocida == null) {
+            resultado = entorno.leerPosicion();
+            resultado.ifPresent(pos -> posicionConocida = pos);
+        } else {
+            resultado = Optional.of(posicionConocida);
+        }
+        return resultado;
+    }
+
+    /** Reutiliza {@link MapaGrid} si los cuatro vecinos ya son conocidos y solo consulta bumpers en celdas nuevas. */
+    private Optional<ObstaculosAdyacentes> obtenerObstaculosActuales(Posicion actual) {
+        Optional<ObstaculosAdyacentes> conocidos = mapa.leerObstaculosConocidos(actual);
+        return conocidos.isPresent() ? conocidos : entorno.leerObstaculos();
+    }
+
+    /** Lee {@code grid.energy} solo al inicio/resincronización y descuenta localmente cada paso aplicado. */
+    private Optional<Energia> obtenerEnergiaActual() {
+        Optional<Energia> resultado;
+        if (requiereSincronizacionSensores || energiaConocida == null) {
+            resultado = entorno.leerEnergia();
+            resultado.ifPresent(valor -> energiaConocida = valor);
+        } else {
+            resultado = Optional.of(energiaConocida);
+        }
+        return resultado;
     }
 
     /** Gestiona la llegada oficial a un reno o a la cabaña final. */
@@ -268,8 +303,11 @@ public class NavegacionGridBehaviour extends Behaviour {
             agente.marcarEstadoFinal("Energía insuficiente para entrar en la cabaña con reserva");
             estado = Estado.CERRAR_SISTEMA;
         } else {
+            int energiaParaEstrategia = (objetivoActual.esCabana() && energiaFinita)
+                    ? Math.max(0, restante - 1)
+                    : restante;
             Optional<DireccionGrid> decision = estrategia.decidirMovimiento(
-                    actual, objetivoActual.posicion(), sensores, mapa, restante);
+                    actual, objetivoActual.posicion(), sensores, mapa, energiaParaEstrategia);
             agente.publicar(decision.orElse(null), "En curso", false);
 
             if (decision.isEmpty()) {
@@ -288,13 +326,22 @@ public class NavegacionGridBehaviour extends Behaviour {
                 boolean sigueActivo = control != null ? control.isActivo() : entorno.isActivo();
 
                 if (resultado.isAplicada() && sigueActivo) {
-                    agente.registrarMovimientoVisual(direccion.desde(actual));
+                    Posicion nuevaPosicion = direccion.desde(actual);
+                    posicionConocida = nuevaPosicion;
+                    if (energiaFinita) {
+                        energiaConocida = new Energia(lecturaEnergia.mode(), Math.max(0, lecturaEnergia.remaining() - 1));
+                    }
+                    agente.registrarMovimientoVisual(nuevaPosicion);
                     pasosEnMision++;
                     if (pasosEnMision % INTERVALO_LOG_PASOS == 0) {
+                        String sufijoEnergia = energiaFinita && energiaConocida != null
+                                ? ", energia=" + energiaConocida.remaining()
+                                : "";
                         System.out.println("[Buscador] Progreso: " + pasosEnMision + " pasos, pos="
-                                + direccion.desde(actual) + ", celdas=" + mapa.celdasConocidas());
+                                + nuevaPosicion + ", celdas=" + mapa.celdasConocidas() + sufijoEnergia);
                     }
                 } else {
+                    requiereSincronizacionSensores = true;
                     marcarEstadoDesdeControl("Movimiento no aplicado o run terminado");
                     estado = Estado.CERRAR_SISTEMA;
                 }
@@ -310,6 +357,7 @@ public class NavegacionGridBehaviour extends Behaviour {
         if (siguiente.isPresent()) {
             objetivoActual = siguiente.get();
             estrategia.reiniciarParaNuevoObjetivo();
+            requiereSincronizacionSensores = true;
             agente.establecerObjetivo(objetivoActual);
             estado = Estado.NAVEGAR;
         } else {

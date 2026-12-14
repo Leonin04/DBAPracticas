@@ -5,7 +5,6 @@ import grupo101.practica3.grid.modelo.Posicion;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 
@@ -21,7 +20,15 @@ final class BusquedaGrid {
 
     /** Ejecuta BFS completo desde {@code origen} guardando rutas y predecesores para reconstrucción. */
     static ResultadoBFS explorarBFS(Posicion origen, MapaGrid mapa) {
-        Map<Posicion, RutaGrid> rutas = new LinkedHashMap<>();
+        return explorarBFS(origen, mapa, Integer.MAX_VALUE);
+    }
+
+    /**
+     * Ejecuta BFS desde {@code origen} acotado a {@code maxPasos}, guardando rutas y
+     * predecesores para reconstrucción.
+     */
+    static ResultadoBFS explorarBFS(Posicion origen, MapaGrid mapa, int maxPasos) {
+        Map<Posicion, RutaGrid> rutas = new HashMap<>();
         Map<Posicion, Posicion> padres = new HashMap<>();
         var pendientes = new ArrayDeque<Posicion>();
         rutas.put(origen, new RutaGrid(0, null));
@@ -31,13 +38,15 @@ final class BusquedaGrid {
         while (!pendientes.isEmpty()) {
             Posicion actual = pendientes.remove();
             RutaGrid ruta = rutas.get(actual);
-            for (DireccionGrid direccion : DireccionGrid.values()) {
-                Posicion vecina = direccion.desde(actual);
-                if (mapa.esLibre(vecina) && !rutas.containsKey(vecina)) {
-                    DireccionGrid primerPaso = ruta.pasos() == 0 ? direccion : ruta.primerPaso();
-                    rutas.put(vecina, new RutaGrid(ruta.pasos() + 1, primerPaso));
-                    padres.put(vecina, actual);
-                    pendientes.add(vecina);
+            if (ruta.pasos() < maxPasos) {
+                for (DireccionGrid direccion : DireccionGrid.values()) {
+                    Posicion vecina = direccion.desde(actual);
+                    if (mapa.esLibre(vecina) && !rutas.containsKey(vecina)) {
+                        DireccionGrid primerPaso = ruta.pasos() == 0 ? direccion : ruta.primerPaso();
+                        rutas.put(vecina, new RutaGrid(ruta.pasos() + 1, primerPaso));
+                        padres.put(vecina, actual);
+                        pendientes.add(vecina);
+                    }
                 }
             }
         }

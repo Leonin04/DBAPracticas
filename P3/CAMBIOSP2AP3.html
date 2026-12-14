@@ -181,37 +181,7 @@
 
     <hr>
 
-    <h2>3. Nueva interfaz gráfica (<code>grid/ui/</code> y <code>grid/modelo/</code>)</h2>
-    <p>
-      La UI de P2 solo pintaba un tablero simple para un único objetivo. En P3 se ha ampliado para seguir tanto
-      el mapa como la comunicación entre los 4 agentes.
-    </p>
-
-    <h3>Qué ha cambiado y cómo funciona ahora</h3>
-    <ul>
-      <li><strong>Ventana dividida (<code>VisorGrid</code>):</strong> tablero a la izquierda y panel <strong>Comunicaciones FIPA (ACL)</strong> a la derecha con scroll automático, hora, performativa y colores por agente (<code>Santa</code>, <code>Buscador</code>, <code>Elfo</code>, <code>Rudolph</code>).</li>
-      <li>
-        <strong>Progreso del rescate (<code>VistaGrid</code>, <code>TipoObjetivo</code>, <code>EventoMensaje</code>, <code>ObservadorRescate</code>):</strong>
-        <ul>
-          <li>La cabecera muestra el <code>runId</code>, la fase actual, el contador <code>Renos: X / 8</code> y el estado de la cabaña.</li>
-          <li>El tablero diferencia visualmente renos activos (<code>R1</code>–<code>R8</code>), renos recogidos (<code>✓</code>), cabaña (<code>C</code>) y buscador (<code>A</code>).</li>
-          <li><code>ObservadorRescate</code> ofrece un canal único para que cualquiera de los 4 agentes publique cambios de mapa, fase o mensajes FIPA.</li>
-        </ul>
-      </li>
-      <li>
-        <strong>Rendimiento para mapas grandes (M2 y M3) y cámara:</strong>
-        <ul>
-          <li>Antes el dibujado recorría toda la cuadrícula <code>filas × columnas</code>. Ahora solo dibuja las celdas conocidas, evitando congelaciones en <code>1.000×1.000</code> o <code>10.000×10.000</code>.</li>
-          <li>Cuando las celdas son muy pequeñas (<code>&lt; 8 px</code>), pinta un halo visible alrededor del buscador y del objetivo.</li>
-          <li>Con el botón o la tecla <strong><code>V</code></strong> se alterna entre <strong>Vista Global</strong> y <strong>Seguir agente</strong>.</li>
-        </ul>
-      </li>
-      <li><strong><code>SesionVisorGrid</code>:</strong> añade <code>abrirConLanzador(...)</code> para enchufar el arranque de los 4 agentes de P3 cuando estén implementados.</li>
-    </ul>
-
-    <hr>
-
-    <h2>4. Nueva capa de protocolo FIPA (<code>protocolo/</code>)</h2>
+    <h2>3. Nueva capa de protocolo FIPA (<code>protocolo/</code>)</h2>
     <p>
       En la P2 no había comunicación entre agentes. En la P3 se ha añadido el paquete <code>protocolo/</code>
       para estructurar todos los mensajes ACL conforme a FIPA.
@@ -241,7 +211,7 @@
 
     <hr>
 
-    <h2>5. Adaptación de <code>core/</code> y navegación <code>grid/</code></h2>
+    <h2>4. Adaptación de <code>core/</code> y navegación <code>grid/</code></h2>
     <p>
       Se ha preparado la base común multiagente y se ha optimizado la navegación para varios destinos y mapas grandes.
     </p>
@@ -260,17 +230,18 @@
       <li>
         <strong>Navegación (<code>EstrategiaHibridaGrid</code>, <code>BusquedaGrid</code>, <code>MapaGrid</code>):</strong>
         <ul>
-          <li>Añadido <code>reiniciarParaNuevoObjetivo()</code> para limpiar rodeos/fronteras entre renos manteniendo intacto <code>MapaGrid</code>.</li>
-          <li>Optimizado para M2/M3: evita calcular BFS completo en cada paso durante avance directo/rodeo y cachea las rutas calculadas con BFS de parada temprana.</li>
-          <li><code>MapaGrid.vista(...)</code> incluye ahora los nuevos campos de rescate para la UI.</li>
+          <li><code>reiniciarParaNuevoObjetivo()</code> limpia rodeos, fronteras y las pisadas del objetivo actual (<code>visitadasEnObjetivo</code>) manteniendo intacto <code>MapaGrid</code> para poder cruzar huellas de renos previos sin rodeos falsos.</li>
+          <li>Sustituido Bug0 por <strong>Bug2 inteligente</strong> con avance directo pegado a la línea M (<code>inicioObjetivo → objetivo</code>), salida al cruzar la línea M o liberar esquinas convexas y elección de mano sondeando obstáculos/aperturas en <code>MapaGrid</code>.</li>
+          <li><code>BusquedaGrid.explorarBFS(..., maxPasos)</code> poda el BFS según la energía restante: lanza un atajo inicial sin desvío (<code>Atajo conocido · BFS</code>) solo al cambiar de objetivo, sale limpiamente de modo frontera al alcanzarla y solo recurre al desatasco BFS si el rodeo se bloquea.</li>
+          <li><code>MapaGrid.leerObstaculosConocidos(...)</code> reconstruye localmente los bumpers cuando las 4 vecinas ya están confirmadas y <code>MapaGrid.vista(...)</code> expone los campos de rescate para la UI.</li>
         </ul>
       </li>
-      <li><strong><code>EstrategiaRescateTest</code>:</strong> nueva batería en <code>src/test</code> que prueba multiobjetivo con mapa persistente, trampa en U, mapa amplio y <code>EntornoGrid</code>.</li>
+      <li><strong><code>EstrategiaRescateTest</code>:</strong> batería en <code>src/test</code> que prueba multiobjetivo con mapa persistente, cruce de pisadas previas, bloque cuadrado, trampa en U profunda, atajo inicial BFS sin desvío, reconstrucción local de bumpers, rendimiento en <code>400×400</code> y <code>EntornoGrid</code>.</li>
     </ul>
 
     <hr>
 
-    <h2>6. Arranque y scripts (<code>Practica3.java</code>, <code>run_P3.sh</code>, <code>cerrar_run.sh</code>)</h2>
+    <h2>5. Arranque y scripts (<code>Practica3.java</code>, <code>run_P3.sh</code>, <code>cerrar_run.sh</code>)</h2>
     <p>
       En P2 el lanzador elegía entre Termostato y Grid para un único agente. En P3 se ha adaptado todo
       para descubrir retos <code>RESCUE</code> y levantar el equipo de 4 agentes.
@@ -281,22 +252,22 @@
       <li>
         <strong><code>Practica3.java</code>:</strong>
         <ul>
-          <li>Admite los modos <strong><code>consola</code></strong> (<code>[challengeId]</code>), <strong><code>gui</code></strong> (<code>[challengeId]</code>, usando <code>SesionVisorGrid.abrirConLanzador</code>) y <strong><code>listar</code></strong> (muestra retos <code>RESCUE</code> compatibles y los <code>agentTypeId</code> de sus roles), o menú interactivo si no se pasan argumentos.</li>
+          <li>Admite los modos <strong><code>consola</code></strong> (<code>[challengeId]</code>), <strong><code>gui</code></strong> (<code>[challengeId]</code>, usando <code>SesionVisorGrid.abrirConLanzador</code>), <strong><code>secuencia</code></strong> / <strong><code>secuencia-gui</code></strong> (ejecutan seguidos los retos <code>20, 21 y 22</code>) y <strong><code>listar</code></strong> (muestra retos <code>RESCUE</code> compatibles y los <code>agentTypeId</code> de sus roles), o menú interactivo si no se pasan argumentos.</li>
           <li><code>lanzarEquipoRescate(...)</code> arranca los agentes en orden seguro (<code>elfo</code> → <code>rudolph</code> → <code>buscador</code> → <code>santa</code>) para que nadie pierda el <code>CFP</code> inicial de Santa.</li>
         </ul>
       </li>
       <li>
         <strong><code>run_P3.sh</code> y <code>cerrar_run.sh</code>:</strong>
         <ul>
-          <li>Apuntan a <code>P3/Practica3</code> y <code>grupo101.practica3.Practica3</code> (y a la ruta <code>.env</code> de P3).</li>
-          <li><code>run_P3.sh --test</code> compila y ejecuta todas las pruebas locales (<code>ApiLayerTest</code>, <code>ProtocoloTest</code>, <code>EstrategiaRescateTest</code>).</li>
+          <li>Apuntan a <code>P3/Practica3</code> y <code>grupo101.practica3.Practica3</code> (y a la ruta <code>.env</code> de P3), con soporte directo para reto único o secuencia <code>20, 21 y 22</code>.</li>
+          <li><code>run_P3.sh --test</code> compila y ejecuta todas las pruebas locales (<code>ApiLayerTest</code>, <code>ProtocoloTest</code>, <code>EstrategiaRescateTest</code>, <code>RescateIntegracionTest</code>).</li>
         </ul>
       </li>
     </ul>
 
     <hr>
 
-    <h2>7. Los 4 agentes JADE y prueba de integración</h2>
+    <h2>6. Los 4 agentes JADE y prueba de integración</h2>
     <p>
       Se han implementado los cuatro agentes con máquinas de estados <code>switch-case</code> y su prueba completa en JADE.
     </p>
@@ -317,7 +288,7 @@
       </li>
       <li>
         <strong>Buscador (<code>grid/agente/</code>: <code>AgenteGrid</code>, <code>NavegacionGridBehaviour</code>):</strong>
-        coordina la oferta con Santa (vía Elfo), pide los destinos a Rudolph, navega reutilizando <code>MapaGrid</code>, vigila la reserva de energía finita al entrar en la cabaña, limita el refresco UI en mapas grandes y cierra el run/agentes al finalizar.
+        coordina la oferta con Santa (vía Elfo), pide los destinos a Rudolph, navega reutilizando <code>MapaGrid</code>, reduce HTTP sincronizando <code>position</code>/<code>energy</code> al inicio de cada tramo y reutilizando bumpers conocidos, reserva 1 unidad de energía finita para entregar en la cabaña, limita el refresco UI en mapas grandes y cierra el run/agentes al finalizar.
       </li>
       <li>
         <strong><code>RescateIntegracionTest</code>:</strong>
@@ -327,7 +298,7 @@
 
     <hr>
 
-    <h2>8. Memoria y qué falta por hacer</h2>
+    <h2>7. Memoria y qué falta por hacer</h2>
     <ul>
       <li><strong>Memoria técnica (<code>Memoria/</code>):</strong> ya redactada y compilada en <code>Memoria/Memoria_P3.pdf</code> (<code>Memoria_P3.tex</code>, 5 caras con portada, índice, arquitectura, diagrama de secuencia TikZ y justificación del protocolo FIPA).</li>
       <li>

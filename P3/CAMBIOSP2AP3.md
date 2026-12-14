@@ -29,26 +29,7 @@ En la P2 solo había un agente (`PRINCIPAL`) y un objetivo fijo. En la P3 tres a
 
 ---
 
-## 3. Nueva interfaz gráfica (`grid/ui/` y `grid/modelo/`)
-
-La UI de P2 solo pintaba un tablero simple para un único objetivo. En P3 se ha ampliado para seguir tanto el mapa como la comunicación entre los 4 agentes.
-
-### Qué ha cambiado y cómo funciona ahora
-
-* **Ventana dividida (`VisorGrid`):** tablero a la izquierda y panel **Comunicaciones FIPA (ACL)** a la derecha con scroll automático, hora, performativa y colores por agente (`Santa`, `Buscador`, `Elfo`, `Rudolph`).
-* **Progreso del rescate (`VistaGrid`, `TipoObjetivo`, `EventoMensaje`, `ObservadorRescate`):**
-  * La cabecera muestra el `runId`, la fase actual, el contador `Renos: X / 8` y el estado de la cabaña.
-  * El tablero diferencia visualmente renos activos (`R1`–`R8`), renos recogidos (`✓`), cabaña (`C`) y buscador (`A`).
-  * `ObservadorRescate` ofrece un canal único para que cualquiera de los 4 agentes publique cambios de mapa, fase o mensajes FIPA.
-* **Rendimiento para mapas grandes (M2 y M3) y cámara:**
-  * Antes el dibujado recorría toda la cuadrícula `filas × columnas`. Ahora solo dibuja las celdas conocidas, evitando congelaciones en `1.000×1.000` o `10.000×10.000`.
-  * Cuando las celdas son muy pequeñas (`< 8 px`), pinta un halo visible alrededor del buscador y del objetivo.
-  * Con el botón o la tecla **`V`** se alterna entre **Vista Global** y **Seguir agente**.
-* **`SesionVisorGrid`:** añade `abrirConLanzador(...)` para enchufar el arranque de los 4 agentes de P3 cuando estén implementados.
-
----
-
-## 4. Nueva capa de protocolo FIPA (`protocolo/`)
+## 3. Nueva capa de protocolo FIPA (`protocolo/`)
 
 En la P2 no había comunicación entre agentes. En la P3 se ha añadido el paquete `protocolo/` para estructurar todos los mensajes ACL conforme a FIPA.
 
@@ -67,7 +48,7 @@ En la P2 no había comunicación entre agentes. En la P3 se ha añadido el paque
 
 ---
 
-## 5. Adaptación de `core/` y navegación `grid/`
+## 4. Adaptación de `core/` y navegación `grid/`
 
 Se ha preparado la base común multiagente y se ha optimizado la navegación para varios destinos y mapas grandes.
 
@@ -79,29 +60,30 @@ Se ha preparado la base común multiagente y se ha optimizado la navegación par
   * `EntornoDBA` separa `iniciarNuevoRun()` (Santa) de `vincularRun(runId)` (Buscador/Rudolph), usa `ejecutarAccionSegura` con `agentTypeId` y devuelve `AccionResultado` completo sin lanzar excepciones al rechazarse una acción.
 * **`grid/entorno/EntornoGrid`:** eliminado `grid.target`, trabaja con rol `PRINCIPAL`, hace opcional `grid.energy` (y si el servidor devuelve `UNLIMITED`, lo recuerda para ese `runId` ahorrando consultas HTTP en cada paso).
 * **Navegación (`EstrategiaHibridaGrid`, `BusquedaGrid`, `MapaGrid`):**
-  * Añadido `reiniciarParaNuevoObjetivo()` para limpiar rodeos/fronteras entre renos manteniendo intacto `MapaGrid`.
-  * Optimizado para M2/M3: evita calcular BFS completo en cada paso durante avance directo/rodeo y cachea las rutas calculadas con BFS de parada temprana.
-  * `MapaGrid.vista(...)` incluye ahora los nuevos campos de rescate para la UI.
-* **`EstrategiaRescateTest`:** nueva batería en `src/test` que prueba multiobjetivo con mapa persistente, trampa en U, mapa amplio y `EntornoGrid`.
+  * `reiniciarParaNuevoObjetivo()` limpia rodeos, fronteras y las pisadas del objetivo actual (`visitadasEnObjetivo`) manteniendo intacto `MapaGrid` para poder cruzar huellas de renos previos sin rodeos falsos.
+  * Sustituido Bug0 por **Bug2 inteligente** con avance directo pegado a la línea M (`inicioObjetivo → objetivo`), salida al cruzar la línea M o liberar esquinas convexas y elección de mano sondeando obstáculos/aperturas en `MapaGrid`.
+  * `BusquedaGrid.explorarBFS(..., maxPasos)` poda el BFS según la energía restante: lanza un atajo inicial sin desvío (`Atajo conocido · BFS`) solo al cambiar de objetivo, sale limpiamente de modo frontera al alcanzarla y solo recurre al desatasco BFS si el rodeo se bloquea.
+  * `MapaGrid.leerObstaculosConocidos(...)` reconstruye localmente los bumpers cuando las 4 vecinas ya están confirmadas y `MapaGrid.vista(...)` expone los campos de rescate para la UI.
+* **`EstrategiaRescateTest`:** batería en `src/test` que prueba multiobjetivo con mapa persistente, cruce de pisadas previas, bloque cuadrado, trampa en U profunda, atajo inicial BFS sin desvío, reconstrucción local de bumpers, rendimiento en `400×400` y `EntornoGrid`.
 
 ---
 
-## 6. Arranque y scripts (`Practica3.java`, `run_P3.sh`, `cerrar_run.sh`)
+## 5. Arranque y scripts (`Practica3.java`, `run_P3.sh`, `cerrar_run.sh`)
 
 En P2 el lanzador elegía entre Termostato y Grid para un único agente. En P3 se ha adaptado todo para descubrir retos `RESCUE` y levantar el equipo de 4 agentes.
 
 ### Qué ha cambiado y cómo funciona ahora
 
 * **`Practica3.java`:**
-  * Admite los modos **`consola`** (`[challengeId]`), **`gui`** (`[challengeId]`, usando `SesionVisorGrid.abrirConLanzador`) y **`listar`** (muestra retos `RESCUE` compatibles y los `agentTypeId` de sus roles), o menú interactivo si no se pasan argumentos.
+  * Admite los modos **`consola`** (`[challengeId]`), **`gui`** (`[challengeId]`, usando `SesionVisorGrid.abrirConLanzador`), **`secuencia`** / **`secuencia-gui`** (ejecutan seguidos los retos `20, 21 y 22`) y **`listar`** (muestra retos `RESCUE` compatibles y los `agentTypeId` de sus roles), o menú interactivo si no se pasan argumentos.
   * `lanzarEquipoRescate(...)` arranca los agentes en orden seguro (`elfo` → `rudolph` → `buscador` → `santa`) para que nadie pierda el `CFP` inicial de Santa.
 * **`run_P3.sh` y `cerrar_run.sh`:**
-  * Apuntan a `P3/Practica3` y `grupo101.practica3.Practica3` (y a la ruta `.env` de P3).
-  * `run_P3.sh --test` compila y ejecuta todas las pruebas locales (`ApiLayerTest`, `ProtocoloTest`, `EstrategiaRescateTest`).
+  * Apuntan a `P3/Practica3` y `grupo101.practica3.Practica3` (y a la ruta `.env` de P3), con soporte directo para reto único o secuencia `20, 21 y 22`.
+  * `run_P3.sh --test` compila y ejecuta todas las pruebas locales (`ApiLayerTest`, `ProtocoloTest`, `EstrategiaRescateTest`, `RescateIntegracionTest`).
 
 ---
 
-## 7. Los 4 agentes JADE y prueba de integración
+## 6. Los 4 agentes JADE y prueba de integración
 
 Se han implementado los cuatro agentes con máquinas de estados `switch-case` y su prueba completa en JADE.
 
@@ -114,13 +96,13 @@ Se han implementado los cuatro agentes con máquinas de estados `switch-case` y 
 * **Rudolph (`rudolph/`: `EntornoRudolph`, `AgenteRudolph`, `GuiaRudolphBehaviour`):**
   * Recibe `Start runId=...` (`FIRST`) y cada `Arrived objectiveId=...` (`CONFIRM`), respondiendo `AGREE` y `INFORM` con las coordenadas leídas de `grid.rescue.objective` para los 8 renos y la cabaña.
 * **Buscador (`grid/agente/`: `AgenteGrid`, `NavegacionGridBehaviour`):**
-  * Coordina la oferta con Santa (vía Elfo), pide los destinos a Rudolph, navega reutilizando `MapaGrid`, vigila la reserva de energía finita al entrar en la cabaña, limita el refresco UI en mapas grandes y cierra el run/agentes al finalizar.
+  * Coordina la oferta con Santa (vía Elfo), pide los destinos a Rudolph, navega reutilizando `MapaGrid`, reduce HTTP sincronizando `position`/`energy` al inicio de cada tramo y reutilizando bumpers conocidos, reserva 1 unidad de energía finita para entregar en la cabaña, limita el refresco UI en mapas grandes y cierra el run/agentes al finalizar.
 * **`RescateIntegracionTest`:**
   * Ejecuta los 4 agentes en un contenedor JADE real contra un servidor HTTP mock completo: valida rechazo inicial + reintento automático, recogida en orden de los 8 renos, llegada a la cabaña, `HoHoHo!` directo y todas las reglas FIPA.
 
 ---
 
-## 8. Memoria y qué falta por hacer
+## 7. Memoria y qué falta por hacer
 
 * **Memoria técnica (`Memoria/`):** ya redactada y compilada en `Memoria/Memoria_P3.pdf` (`Memoria_P3.tex`, 5 caras con portada, índice, arquitectura, diagrama de secuencia TikZ y justificación del protocolo FIPA).
 * **Pendiente:**
