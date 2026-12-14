@@ -231,12 +231,12 @@
         <strong>Navegación (<code>EstrategiaHibridaGrid</code>, <code>BusquedaGrid</code>, <code>MapaGrid</code>):</strong>
         <ul>
           <li><code>reiniciarParaNuevoObjetivo()</code> limpia rodeos, fronteras y las pisadas del objetivo actual (<code>visitadasEnObjetivo</code>) manteniendo intacto <code>MapaGrid</code> para poder cruzar huellas de renos previos sin rodeos falsos.</li>
-          <li>Sustituido Bug0 por <strong>Bug2 inteligente</strong> con avance directo pegado a la línea M (<code>inicioObjetivo → objetivo</code>), salida al cruzar la línea M o liberar esquinas convexas y elección de mano sondeando obstáculos/aperturas en <code>MapaGrid</code>.</li>
-          <li><code>BusquedaGrid.explorarBFS(..., maxPasos)</code> poda el BFS según la energía restante: lanza un atajo inicial sin desvío (<code>Atajo conocido · BFS</code>) solo al cambiar de objetivo, sale limpiamente de modo frontera al alcanzarla y solo recurre al desatasco BFS si el rodeo se bloquea.</li>
+          <li>Sustituido Bug0 por <strong>Bug2 inteligente</strong> con avance directo pegado a la línea M (<code>inicioObjetivo → objetivo</code>), despegue del muro al cruzar la línea M o tener vía libre más cerca de la meta (<code>!avance.equals(rumbo.opuesta())</code>), y elección de lado priorizando no pisar huellas previas, menor distancia al reno y sondeo en <code>MapaGrid</code> sin falsos positivos.</li>
+          <li><code>BusquedaGrid.explorarBFS(..., maxPasos)</code> poda el BFS según la energía restante: lanza un atajo inicial sin desvío (<code>Atajo conocido · BFS</code>) solo al cambiar de objetivo, sale limpiamente de modo frontera al alcanzarla y aplica un límite progresivo de rodeo (<code>80 → 240 → 720 → …</code>, tope <code>4096</code>) para saltar por BFS a fronteras pegadas a muro (<code>esFronteraDeMuro</code>) si un muro gigante aleja demasiado al agente, evitando rellenar espacio vacío en L invertidas.</li>
           <li><code>MapaGrid.leerObstaculosConocidos(...)</code> reconstruye localmente los bumpers cuando las 4 vecinas ya están confirmadas y <code>MapaGrid.vista(...)</code> expone los campos de rescate para la UI.</li>
         </ul>
       </li>
-      <li><strong><code>EstrategiaRescateTest</code>:</strong> batería en <code>src/test</code> que prueba multiobjetivo con mapa persistente, cruce de pisadas previas, bloque cuadrado, trampa en U profunda, atajo inicial BFS sin desvío, reconstrucción local de bumpers, rendimiento en <code>400×400</code> y <code>EntornoGrid</code>.</li>
+      <li><strong><code>EstrategiaRescateTest</code>:</strong> batería en <code>src/test</code> que prueba multiobjetivo con mapa persistente, cruce de pisadas previas, bloque cuadrado, trampa en U profunda, despegue con vía libre en muro largo, elección de lado sin falso positivo, corte progresivo en muro asimétrico gigante, muro en L invertida sin rellenar el interior, atajo inicial BFS sin desvío, reconstrucción local de bumpers, rendimiento en <code>400×400</code> y <code>EntornoGrid</code>.</li>
     </ul>
 
     <hr>

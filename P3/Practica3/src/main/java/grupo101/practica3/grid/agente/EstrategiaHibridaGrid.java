@@ -20,6 +20,9 @@ public final class EstrategiaHibridaGrid implements EstrategiaGrid {
     private static final int MIN_MEJORA_ATAJO_INICIAL = 4;
     private static final int ALCANCE_SONDEO_MAPA = 24;
     private static final double TOLERANCIA_LINEA_M = 0.75;
+    private static final int UMBRAL_RODEO_INICIAL = 80;
+    private static final int FACTOR_CRECIMIENTO_RODEO = 3;
+    private static final int UMBRAL_RODEO_MAX = 4096;
 
     private final Set<Posicion> visitadasEnObjetivo = new HashSet<>();
     private final Set<ContactoGrid> bloqueos = new HashSet<>();
@@ -34,6 +37,10 @@ public final class EstrategiaHibridaGrid implements EstrategiaGrid {
     private boolean manoIzquierda;
     private int distanciaContacto;
     private int pasosRodeo;
+    private int umbralRodeo = UMBRAL_RODEO_INICIAL;
+    private int pasosSinMejoraRodeo;
+    private int mejorDistanciaObjetivo = Integer.MAX_VALUE;
+    private boolean rodeoCortado;
     private String modo = "Avance directo";
 
     private record ResultadoSondeo(int distanciaApertura, int distanciaTope) {
@@ -61,6 +68,10 @@ public final class EstrategiaHibridaGrid implements EstrategiaGrid {
         manoIzquierda = false;
         distanciaContacto = 0;
         pasosRodeo = 0;
+        umbralRodeo = UMBRAL_RODEO_INICIAL;
+        pasosSinMejoraRodeo = 0;
+        mejorDistanciaObjetivo = Integer.MAX_VALUE;
+        rodeoCortado = false;
         modo = "Avance directo";
     }
 
@@ -73,6 +84,7 @@ public final class EstrategiaHibridaGrid implements EstrategiaGrid {
     public Optional<DireccionGrid> decidirMovimiento(Posicion actual, Posicion objetivo,
             ObstaculosAdyacentes adyacentes, MapaGrid mapa, int energiaRestante) {
 
+        rodeoCortado = false;
         visitadasEnObjetivo.add(actual);
         if (inicioObjetivo == null) {
             inicioObjetivo = actual;
@@ -81,6 +93,12 @@ public final class EstrategiaHibridaGrid implements EstrategiaGrid {
         Optional<DireccionGrid> resultado = Optional.empty();
         modo = "Sin movimiento viable";
         int distancia = distanciaManhattan(actual, objetivo);
+        if (distancia < mejorDistanciaObjetivo) {
+            mejorDistanciaObjetivo = distancia;
+            if (rumbo == null) {
+                umbralRodeo = UMBRAL_RODEO_INICIAL;
+            }
+        }
 
         if (distancia > 0 && distancia <= energiaRestante) {
             boolean decidido = false;
@@ -128,7 +146,7 @@ public final class EstrategiaHibridaGrid implements EstrategiaGrid {
                 limpiarRutaCacheada();
                 resultado = decidirAvanceOBug2(actual, objetivo, adyacentes, mapa, energiaRestante, distancia);
                 if (resultado.isEmpty()) {
-                    resultado = buscarMejorFrontera(actual, objetivo, mapa, energiaRestante);
+                    resultado = buscarMejorFrontera(actual, objetivo, mapa, energiaRestante, rodeoCortado);
                 }
             }
         } else {
@@ -271,30 +289,47 @@ public final class EstrategiaHibridaGrid implements EstrategiaGrid {
             DireccionGrid lateral = manoIzquierda ? rumbo.izquierda() : rumbo.derecha();
             boolean cruceLineaM = pasosRodeo >= 2 && distancia < distanciaContacto
                     && avance != null && enLineaM(actual, objetivo);
-            boolean salidaEsquina = pasosRodeo >= 2 && distancia < distanciaContacto
-                    && avance != null && !adyacentes.bloquea(lateral) && !avance.equals(lateral);
+            boolean salidaLibre = pasosRodeo >= 2 && distancia < distanciaContacto
+                    && avance != null && !avance.equals(rumbo.opuesta());
 
-            if (cruceLineaM || salidaEsquina) {
+            if (cruceLineaM || salidaLibre) {
                 rumbo = null;
+                pasosSinMejoraRodeo = 0;
+                if (distancia < mejorDistanciaObjetivo) {
+                    mejorDistanciaObjetivo = distancia;
+                    umbralRodeo = UMBRAL_RODEO_INICIAL;
+                }
                 modo = cruceLineaM ? "Avance directo · Línea M" : "Avance directo";
                 resultado = Optional.of(avance);
-            } else if (estadosRodeo.add(new ContactoGrid(actual, rumbo))) {
-                var orden = List.of(lateral, rumbo, lateral.opuesta(), rumbo.opuesta());
-                boolean primeraLibreEvaluada = false;
-                int i = 0;
+            } else {
+                if (distancia < distanciaContacto) {
+                    pasosSinMejoraRodeo = 0;
+                } else {
+                    pasosSinMejoraRodeo++;
+                }
 
-                while (i < orden.size() && !primeraLibreEvaluada) {
-                    DireccionGrid direccion = orden.get(i);
-                    if (!adyacentes.bloquea(direccion)) {
-                        primeraLibreEvaluada = true;
-                        if (tengoEnergiaSuficiente(direccion, actual, objetivo, energiaRestante)) {
-                            rumbo = direccion;
-                            pasosRodeo++;
-                            modo = descripcionRodeo();
-                            resultado = Optional.of(direccion);
+                if (pasosSinMejoraRodeo > umbralRodeo) {
+                    umbralRodeo = Math.min(UMBRAL_RODEO_MAX, umbralRodeo * FACTOR_CRECIMIENTO_RODEO);
+                    pasosSinMejoraRodeo = 0;
+                    rodeoCortado = true;
+                } else if (estadosRodeo.add(new ContactoGrid(actual, rumbo))) {
+                    var orden = List.of(lateral, rumbo, lateral.opuesta(), rumbo.opuesta());
+                    boolean primeraLibreEvaluada = false;
+                    int i = 0;
+
+                    while (i < orden.size() && !primeraLibreEvaluada) {
+                        DireccionGrid direccion = orden.get(i);
+                        if (!adyacentes.bloquea(direccion)) {
+                            primeraLibreEvaluada = true;
+                            if (tengoEnergiaSuficiente(direccion, actual, objetivo, energiaRestante)) {
+                                rumbo = direccion;
+                                pasosRodeo++;
+                                modo = descripcionRodeo();
+                                resultado = Optional.of(direccion);
+                            }
                         }
+                        i++;
                     }
-                    i++;
                 }
             }
         }
@@ -336,6 +371,7 @@ public final class EstrategiaHibridaGrid implements EstrategiaGrid {
                 if (rumboElegido) {
                     estadosRodeo.clear();
                     pasosRodeo = 1;
+                    pasosSinMejoraRodeo = 0;
                     resultado = Optional.of(rumbo);
                 }
             }
@@ -346,33 +382,30 @@ public final class EstrategiaHibridaGrid implements EstrategiaGrid {
 
     /**
      * Selecciona entre las celdas frontera alcanzables por BFS (acotado a la energía restante)
-     * la de menor cota {@code pasos BFS + Manhattan al objetivo} y cachea el camino hacia ella.
+     * priorizando fronteras adyacentes a muros conocidos ({@link #esFronteraDeMuro}) para no
+     * rellenar espacio vacío tras cortar un rodeo largo.
      */
     private Optional<DireccionGrid> buscarMejorFrontera(Posicion actual, Posicion objetivo,
-            MapaGrid mapa, int energia) {
+            MapaGrid mapa, int energia, boolean priorizarAcercamiento) {
         Optional<DireccionGrid> resultado = Optional.empty();
         rumbo = null;
         frontera = null;
         limpiarRutaCacheada();
 
         BusquedaGrid.ResultadoBFS bfs = BusquedaGrid.explorarBFS(actual, mapa, energia);
-        RutaGrid mejorRuta = null;
-        long mejorCoste = Long.MAX_VALUE;
-
-        for (var entrada : bfs.rutas().entrySet()) {
-            Posicion candidata = entrada.getKey();
-            RutaGrid ruta = entrada.getValue();
-            if (mapa.esFrontera(candidata) && tengoEnergiaSuficiente(ruta, candidata, objetivo, energia)) {
-                long coste = (long) ruta.pasos() + distanciaManhattan(candidata, objetivo);
-                if (coste < mejorCoste || (coste == mejorCoste && ruta.pasos() < mejorRuta.pasos())) {
-                    frontera = candidata;
-                    mejorRuta = ruta;
-                    mejorCoste = coste;
-                }
-            }
+        int distanciaActual = distanciaManhattan(actual, objetivo);
+        Posicion seleccionada = priorizarAcercamiento
+                ? seleccionarFronteraBFS(bfs, objetivo, mapa, energia, distanciaActual, true, true)
+                : null;
+        if (seleccionada == null) {
+            seleccionada = seleccionarFronteraBFS(bfs, objetivo, mapa, energia, distanciaActual, true, false);
+        }
+        if (seleccionada == null) {
+            seleccionada = seleccionarFronteraBFS(bfs, objetivo, mapa, energia, distanciaActual, false, false);
         }
 
-        if (mejorRuta != null && frontera != null) {
+        if (seleccionada != null) {
+            frontera = seleccionada;
             Deque<DireccionGrid> camino = BusquedaGrid.reconstruirCamino(actual, frontera, bfs.padres());
             cargarRutaDesde(actual, frontera, camino);
             if (!colaRuta.isEmpty()) {
@@ -390,6 +423,64 @@ public final class EstrategiaHibridaGrid implements EstrategiaGrid {
         return resultado;
     }
 
+    /** Selecciona la mejor frontera del árbol BFS según filtros de muro/acercamiento, coste y distancia. */
+    private static Posicion seleccionarFronteraBFS(
+            BusquedaGrid.ResultadoBFS bfs,
+            Posicion objetivo,
+            MapaGrid mapa,
+            int energia,
+            int distanciaActual,
+            boolean soloMuro,
+            boolean soloAcercando) {
+
+        Posicion elegida = null;
+        long mejorCoste = Long.MAX_VALUE;
+        int mejorDistDestino = Integer.MAX_VALUE;
+        int mejoresPasos = Integer.MAX_VALUE;
+
+        for (var entrada : bfs.rutas().entrySet()) {
+            Posicion candidata = entrada.getKey();
+            RutaGrid ruta = entrada.getValue();
+            if (mapa.esFrontera(candidata) && tengoEnergiaSuficiente(ruta, candidata, objetivo, energia)) {
+                int distDestino = distanciaManhattan(candidata, objetivo);
+                boolean cumpleMuro = !soloMuro || esFronteraDeMuro(candidata, mapa);
+                boolean cumpleAcercamiento = !soloAcercando || distDestino < distanciaActual;
+                if (cumpleMuro && cumpleAcercamiento) {
+                    long coste = (long) ruta.pasos() + distDestino;
+                    boolean mejor = coste < mejorCoste
+                            || (coste == mejorCoste && distDestino < mejorDistDestino)
+                            || (coste == mejorCoste && distDestino == mejorDistDestino
+                            && ruta.pasos() < mejoresPasos);
+                    if (mejor) {
+                        elegida = candidata;
+                        mejorCoste = coste;
+                        mejorDistDestino = distDestino;
+                        mejoresPasos = ruta.pasos();
+                    }
+                }
+            }
+        }
+
+        return elegida;
+    }
+
+    /** Indica si la frontera es adyacente (vecindad de 8) a algún obstáculo conocido del mapa. */
+    private static boolean esFronteraDeMuro(Posicion candidata, MapaGrid mapa) {
+        boolean adyacenteAMuro = false;
+        int dx = -1;
+        while (dx <= 1 && !adyacenteAMuro) {
+            int dy = -1;
+            while (dy <= 1 && !adyacenteAMuro) {
+                if ((dx != 0 || dy != 0) && mapa.esObstaculo(new Posicion(candidata.x() + dx, candidata.y() + dy))) {
+                    adyacenteAMuro = true;
+                }
+                dy++;
+            }
+            dx++;
+        }
+        return adyacenteAMuro;
+    }
+
     /** Devuelve la etiqueta descriptiva del rodeo según la mano usada para seguir el muro. */
     private String descripcionRodeo() {
         return manoIzquierda ? "Bug2 · mano izquierda" : "Bug2 · mano derecha";
@@ -397,8 +488,8 @@ public final class EstrategiaHibridaGrid implements EstrategiaGrid {
 
     /**
      * Decide si al empezar un rodeo Bug2 conviene girar a la izquierda antes que a la derecha,
-     * combinando salida única, sondeo de obstáculos/aperturas en {@link MapaGrid}, distancia al
-     * objetivo y visitas locales en el objetivo actual.
+     * priorizando salida única, cercanía al objetivo, evitar retroceder sobre pisadas previas,
+     * sondeo en {@link MapaGrid} sin falsos positivos y cercanía a la línea M.
      */
     private boolean prefiereGiroIzquierdo(Posicion actual, Posicion objetivo, DireccionGrid intencion,
             ObstaculosAdyacentes adyacentes, MapaGrid mapa,
@@ -408,22 +499,28 @@ public final class EstrategiaHibridaGrid implements EstrategiaGrid {
             if (adyacentes.bloquea(derecha)) {
                 prefiere = true;
             } else {
-                ResultadoSondeo sondeoIzq = sondearLadoEnMapa(actual, izquierda, intencion, mapa);
-                ResultadoSondeo sondeoDer = sondearLadoEnMapa(actual, derecha, intencion, mapa);
+                Posicion posIzq = izquierda.desde(actual);
+                Posicion posDer = derecha.desde(actual);
+                int distIzq = distanciaManhattan(posIzq, objetivo);
+                int distDer = distanciaManhattan(posDer, objetivo);
+                boolean izqNueva = !visitadasEnObjetivo.contains(posIzq);
+                boolean derNueva = !visitadasEnObjetivo.contains(posDer);
 
-                if (sondeoIzq.distanciaApertura() != sondeoDer.distanciaApertura()) {
-                    prefiere = sondeoIzq.distanciaApertura() < sondeoDer.distanciaApertura();
-                } else if (sondeoIzq.distanciaTope() != sondeoDer.distanciaTope()) {
-                    prefiere = sondeoIzq.distanciaTope() > sondeoDer.distanciaTope();
+                if (izqNueva != derNueva) {
+                    prefiere = izqNueva;
+                } else if (distIzq != distDer) {
+                    prefiere = distIzq < distDer;
                 } else {
-                    int distIzq = distanciaManhattan(izquierda.desde(actual), objetivo);
-                    int distDer = distanciaManhattan(derecha.desde(actual), objetivo);
-                    if (distIzq != distDer) {
-                        prefiere = distIzq < distDer;
+                    ResultadoSondeo sondeoIzq = sondearLadoEnMapa(actual, izquierda, intencion, objetivo, mapa);
+                    ResultadoSondeo sondeoDer = sondearLadoEnMapa(actual, derecha, intencion, objetivo, mapa);
+                    if (sondeoIzq.distanciaApertura() != sondeoDer.distanciaApertura()) {
+                        prefiere = sondeoIzq.distanciaApertura() < sondeoDer.distanciaApertura();
+                    } else if (sondeoIzq.distanciaTope() != sondeoDer.distanciaTope()) {
+                        prefiere = sondeoIzq.distanciaTope() > sondeoDer.distanciaTope();
                     } else {
-                        boolean izqNueva = !visitadasEnObjetivo.contains(izquierda.desde(actual));
-                        boolean derNueva = !visitadasEnObjetivo.contains(derecha.desde(actual));
-                        prefiere = izqNueva && !derNueva;
+                        long cruzIzq = calcularProductoCruzLineaM(posIzq, objetivo);
+                        long cruzDer = calcularProductoCruzLineaM(posDer, objetivo);
+                        prefiere = cruzIzq <= cruzDer;
                     }
                 }
             }
@@ -431,11 +528,15 @@ public final class EstrategiaHibridaGrid implements EstrategiaGrid {
         return prefiere;
     }
 
-    /** Sondea hasta {@value #ALCANCE_SONDEO_MAPA} celdas en {@link MapaGrid} buscando una apertura o tope. */
-    private static ResultadoSondeo sondearLadoEnMapa(Posicion origen, DireccionGrid lado,
-            DireccionGrid intencion, MapaGrid mapa) {
+    /**
+     * Sondea hasta {@value #ALCANCE_SONDEO_MAPA} celdas en {@link MapaGrid} buscando una apertura
+     * no pisada que acerque al objetivo o un tope físico.
+     */
+    private ResultadoSondeo sondearLadoEnMapa(Posicion origen, DireccionGrid lado,
+            DireccionGrid intencion, Posicion objetivo, MapaGrid mapa) {
         int distanciaApertura = Integer.MAX_VALUE;
         int distanciaTope = ALCANCE_SONDEO_MAPA + 1;
+        int distanciaBase = distanciaManhattan(origen, objetivo);
         Posicion cursor = origen;
         boolean continuar = true;
         int paso = 1;
@@ -447,9 +548,13 @@ public final class EstrategiaHibridaGrid implements EstrategiaGrid {
                 continuar = false;
             } else if (!mapa.esLibre(cursor)) {
                 continuar = false;
-            } else if (mapa.esLibre(intencion.desde(cursor))) {
-                distanciaApertura = paso;
-                continuar = false;
+            } else {
+                Posicion salida = intencion.desde(cursor);
+                if (mapa.esLibre(salida) && !visitadasEnObjetivo.contains(salida)
+                        && distanciaManhattan(salida, objetivo) < distanciaBase) {
+                    distanciaApertura = paso;
+                    continuar = false;
+                }
             }
             paso++;
         }

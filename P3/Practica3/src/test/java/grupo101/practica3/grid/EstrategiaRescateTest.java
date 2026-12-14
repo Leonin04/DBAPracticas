@@ -41,6 +41,10 @@ public class EstrategiaRescateTest {
         probarObstaculoCuadradoYTrampaUProfundaConEnergia();
         probarAtajoInicialBFSSinDesvios();
         probarReconstruccionBumpersDesdeMapa();
+        probarDespegueDeMuroLargoConViaLibre();
+        probarEleccionLadoCercanoSinFalsoPositivoDeRastro();
+        probarCorteRodeoMuroAsimetricoGigante();
+        probarMuroLInvertidaSinRellenarInterior();
         probarEntornoGridPorParticipanteYSinEnergia();
         System.out.println("[OK] Todas las pruebas de Bloque 1 (core/ + grid/) han pasado correctamente.");
     }
@@ -214,6 +218,104 @@ public class EstrategiaRescateTest {
                 "Debe reconstruir los bumpers exactos cuando las 4 vecinas ya están confirmadas");
         asegurar(mapa.leerObstaculosConocidos(new Posicion(6, 5)).isEmpty(),
                 "No debe reconstruir bumpers si alguna celda vecina sigue siendo desconocida");
+    }
+
+    /** Verifica que en rodeo Bug2 se despega del muro en cuanto tiene vía libre más cerca de la meta. */
+    private static void probarDespegueDeMuroLargoConViaLibre() {
+        Set<Posicion> muros = new HashSet<>();
+        for (int x = 18; x <= 220; x++) {
+            muros.add(new Posicion(x, 40));
+        }
+        for (int x = 18; x <= 28; x++) {
+            muros.add(new Posicion(x, 38));
+        }
+        for (int y = 38; y <= 40; y++) {
+            muros.add(new Posicion(28, y));
+        }
+
+        MapaGrid mapa = new MapaGrid();
+        EstrategiaHibridaGrid estrategia = new EstrategiaHibridaGrid();
+        Posicion inicio = new Posicion(25, 39);
+        Posicion meta = new Posicion(80, 75);
+
+        ResultadoSimulacion resultado = navegarSimuladoConConteo(
+                inicio, meta, 250, 120, muros, mapa, estrategia, 160);
+        asegurar(resultado.posicionFinal().equals(meta),
+                "Debe despegarse tras rodear la esquina izquierda sin recorrer los 220 de muro (pasos="
+                        + resultado.pasos() + ")");
+    }
+
+    /** Verifica que al chocar tras venir del Oeste no confunde su propio rastro con una apertura. */
+    private static void probarEleccionLadoCercanoSinFalsoPositivoDeRastro() {
+        Set<Posicion> muros = new HashSet<>();
+        for (int x = 18; x <= 40; x++) {
+            muros.add(new Posicion(x, 40));
+        }
+
+        MapaGrid mapa = new MapaGrid();
+        for (int x = 10; x <= 20; x++) {
+            Posicion p = new Posicion(x, 39);
+            mapa.registrarPaso(p, leerSensoresSimulados(p, 60, 80, muros));
+        }
+
+        EstrategiaHibridaGrid estrategia = new EstrategiaHibridaGrid();
+        Posicion choque = new Posicion(20, 39);
+        Posicion meta = new Posicion(30, 60);
+        for (int x = 10; x < 20; x++) {
+            Posicion p = new Posicion(x, 39);
+            estrategia.decidirMovimiento(p, meta, leerSensoresSimulados(p, 60, 80, muros), mapa, 200);
+        }
+
+        Optional<DireccionGrid> giro = estrategia.decidirMovimiento(
+                choque, meta, leerSensoresSimulados(choque, 60, 80, muros), mapa, 200);
+        asegurar(giro.isPresent() && giro.get() == DireccionGrid.ESTE,
+                "Debe rodear hacia ESTE (más cercano al reno) en vez de volver al OESTE por su rastro: " + giro);
+    }
+
+    /** Verifica que ante un muro gigante asimétrico el corte progresivo cambia al extremo corto vía BFS. */
+    private static void probarCorteRodeoMuroAsimetricoGigante() {
+        Set<Posicion> muros = new HashSet<>();
+        for (int x = 85; x <= 260; x++) {
+            muros.add(new Posicion(x, 110));
+        }
+        for (int y = 5; y <= 110; y++) {
+            muros.add(new Posicion(260, y));
+        }
+
+        MapaGrid mapa = new MapaGrid();
+        EstrategiaHibridaGrid estrategia = new EstrategiaHibridaGrid();
+        Posicion inicio = new Posicion(100, 100);
+        Posicion meta = new Posicion(100, 180);
+
+        ResultadoSimulacion resultado = navegarSimuladoConConteo(
+                inicio, meta, 300, 220, muros, mapa, estrategia, 320);
+        asegurar(resultado.posicionFinal().equals(meta),
+                "Debe cortar el rodeo largo y rodear por el extremo corto usando BFS (pasos="
+                        + resultado.pasos() + ")");
+    }
+
+    /** Verifica que en un muro en L invertida salta al otro extremo sin rellenar el espacio vacío interior. */
+    private static void probarMuroLInvertidaSinRellenarInterior() {
+        Set<Posicion> muros = new HashSet<>();
+        for (int x = 40; x <= 120; x++) {
+            muros.add(new Posicion(x, 100));
+        }
+        for (int y = 100; y <= 260; y++) {
+            muros.add(new Posicion(40, y));
+        }
+
+        MapaGrid mapa = new MapaGrid();
+        EstrategiaHibridaGrid estrategia = new EstrategiaHibridaGrid();
+        Posicion inicio = new Posicion(90, 140);
+        Posicion meta = new Posicion(90, 60);
+
+        ResultadoSimulacion resultado = navegarSimuladoConConteo(
+                inicio, meta, 200, 300, muros, mapa, estrategia, 360);
+        asegurar(resultado.posicionFinal().equals(meta),
+                "Debe rodear la L invertida llegando a la meta (pasos=" + resultado.pasos() + ")");
+        asegurar(resultado.pasos() <= 320 && mapa.celdasConocidas() < 700,
+                "No debe gastar energía rellenando el interior vacío de la L (pasos="
+                        + resultado.pasos() + ", celdas=" + mapa.celdasConocidas() + ")");
     }
 
     /** Verifica EntornoGrid: compatibilidad, rutas /agents/102, energía opcional y retorno AccionResultado. */
