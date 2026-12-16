@@ -1,107 +1,163 @@
-# Cambios de la P2 a la P3 (estado actual)
+# Cambios de la P2 a la P3 (archivo por archivo)
 
-Resumen breve de lo que se ha modificado hasta ahora al pasar de `Practica2Modular` (P2) a `Practica3` (P3) y cómo funcionan las piezas nuevas.
+Comparativa directa entre `P2/Practica2Modular` (`com.mycompany.practica2modular`) y `P3/Practica3` (`grupo101.practica3`), omitiendo `grid/ui/`.
 
----
-
-## 1. Estructura del proyecto
-
-* Nuevo proyecto Maven en **`Practica3/`** con paquete base `grupo101.practica3` (Java 21, Gson `2.11.0` y `jade.jar`).
-* Se ha copiado de la P2 todo lo reutilizable de `api/`, `core/` y `grid/` (se descarta `termostato/`).
-* Se han creado las carpetas para los nuevos componentes de P3: `santa/`, `rudolph/`, `elfo/` y `protocolo/`.
+- **Modificados:** 15 archivos Java + lanzador, `pom.xml` y scripts.
+- **Reutilizados sin cambios:** 7 archivos Java (solo cambia el `package`).
+- **Nuevos en P3:** 18 archivos Java de código + 4 suites de tests.
+- **Eliminados de P2:** todo el paquete `termostato/` (7 archivos Java + su UI).
 
 ---
 
-## 2. Capa `api/` adaptada al rescate multiagente
+## 1. Archivos modificados (P2 → P3)
 
-En la P2 solo había un agente (`PRINCIPAL`) y un objetivo fijo. En la P3 tres agentes comparten el mismo `runId` en DBA Lab (`SANTA`, `PRINCIPAL` y `RUDOLPH`).
+### Raíz y scripts
 
-### Qué ha cambiado y cómo funciona ahora
+- **`Practica2Modular.java` → `Practica3.java`**
+  - Deja de lanzar un único agente (`termostato` o `grid`) y pasa a crear el contenedor JADE con los 4 agentes de rescate (`elfo`, `rudolph`, `buscador`, `santa`) pasándoles `ConfiguracionAgente`.
+  - Añade modos de ejecución: un reto concreto (`consola <id>`, `gui <id>`), la secuencia completa `20 -> 21 -> 22` (`secuencia`, `secuencia-gui`) y `listar` retos compatibles.
+  - Descubre y valida el detalle del reto (`GET /challenges/{id}`) comprobando roles (`PRINCIPAL`, `RUDOLPH`, `SANTA`) antes de arrancar.
+- **`pom.xml`**
+  - Cambia `groupId`/`artifactId`/`exec.mainClass` a `grupo101` / `Practica3` / `grupo101.practica3.Practica3`.
+- **`run_P2.sh` → `run_P3.sh`**
+  - Apunta a `P3/Practica3` y `grupo101.practica3.Practica3`.
+  - Añade el flag `--test` para compilar y ejecutar las 4 suites de `src/test/java` y actualiza la ayuda de modos.
+- **`cerrar_run.sh`**
+  - Solo actualiza las rutas de búsqueda de `.env` y mensajes de error de `P2/Practica2Modular` a `P3/Practica3`.
 
-| Pieza | Cambio respecto a P2 | Cómo funciona ahora |
-| :--- | :--- | :--- |
-| `ParticipanteInfo` y `RetoInfo` | Nuevo modelo de roles y `missionType`. | Al consultar `GET /challenges/{id}`, se lee `missionType` (`RESCUE`) y el listado `agents` para sacar el `agentTypeId` de `SANTA`, `PRINCIPAL` y `RUDOLPH`. |
-| `DBALabClient` | Rutas por participante y campo `request` opcional. | Todas las acciones, sensores y consultas usan `/runs/{runId}/agents/{agentTypeId}/...`. Las acciones aceptan un `JsonObject request` opcional (necesario para `FIRST` y `CONFIRM` de Rudolph). |
-| `DBALabException` y `DBALabParser` | Errores HTTP estructurados en lugar de `RuntimeException` genérico. | Parsea `code` y `message` del JSON de error para distinguir `RUN_BUSY`, `RUN_NOT_ACTIVE`, `RESULT_UNCONFIRMED`, `SENSOR_NOT_AVAILABLE`, etc. |
-| `ControlRun` y `AccionResultado` | Campos extra (`remainingObjectives`, `actionId`, `input`). | Permiten comprobar si una acción sigue en `STARTED` y verificar si un registro del servidor corresponde a la petición enviada (`coincideEntrada`). |
-| `ejecutarAccionSegura` y `ejecutarPeticionIdempotente` | Recuperación automática ante fallos transitorios y cortes de red. | Si recibe `409 RUN_BUSY`, espera brevemente y reintenta. En lecturas/sensores reintenta automáticamente cortes *keep-alive* (`EOFException`/`IOException`). Si recibe `503 RESULT_UNCONFIRMED` o cae la conexión durante una acción, consulta `GET /actions/last` para ese rol para no repetirla si ya se registró (y sondea `GET /actions/{actionId}` si sigue en `STARTED`). |
-| `ApiLayerTest` | Nueva batería de pruebas en `src/test`. | Usa un servidor HTTP local en `localhost` y sockets TCP simulados para comprobar parseo, errores, reintentos, recuperación `503` y cortes *keep-alive* (`EOF`). |
+### `api/`
 
----
+- **`api/DBALabClient.java`**
+  - Añade soporte multi-agente por `agentTypeId` en sensores y acciones (`/runs/{runId}/agents/{agentTypeId}/...`).
+  - Añade `obtenerDetalleReto(long)`, `consultarAccion(...)`, `ejecutarAccion(...)` con cuerpo JSON (`request`), `ejecutarAccionSegura(...)`, `esperarFinAccion(...)` y `recuperarAccionIncierta(...)`.
+  - Implementa reintentos con backoff ante errores HTTP/red transitorios (como `EOFException` o `5xx`) y comprobación de `last-action` para no duplicar acciones.
+  - Sustituye errores genéricos por `DBALabException`.
+- **`api/DBALabParser.java`**
+  - Añade `parsearDetalleReto(...)` y el parseo de `participants` (`ParticipanteInfo`) para los roles de rescate.
+  - Añade `parsearError(...)` para construir `DBALabException` con código HTTP y motivo estructurado.
+  - Amplía el parseo de `AccionResultado` y `ControlRun` (`actionId`, `input`, `remainingObjectives`) y añade helpers `enteroOpcional`, `largoOpcional`, `booleanoOpcional` y `objetoOpcional`.
+- **`api/AccionResultado.java`**
+  - Amplía el record con `actionId`, `actionCode`, `request` (entrada enviada) y helpers: `isRechazada()`, `isEnCurso()`, `tieneMotivo(...)` y `coincideEntrada(...)`.
+- **`api/ControlRun.java`**
+  - Añade el campo `remainingObjectives` y los helpers `isFallido()` y `tieneMotivo(...)`.
+- **`api/RetoInfo.java`**
+  - Añade metadatos del reto (`code`, `name`, `mode`, `participants`) y helpers para multi-agente: `esRescate()`, `buscarParticipante(roleCode)`, `obtenerParticipante(roleCode)` y `tieneRoles(...)`.
 
-## 3. Nueva capa de protocolo FIPA (`protocolo/`)
+### `core/`
 
-En la P2 no había comunicación entre agentes. En la P3 se ha añadido el paquete `protocolo/` para estructurar todos los mensajes ACL conforme a FIPA.
+- **`core/AgenteBaseDBA.java`**
+  - Cambia el argumento de inicio de un simple `Long challengeId` a `ConfiguracionAgente` (reto, cliente compartido, observador).
+  - Crea automáticamente un `MensajeroACL` por agente y sustituye `inicializarEntorno()` + `crearComportamientoControl()` por un único hook `iniciarAgente()`.
+  - Añade `getConfiguracion()`, `getMensajero()`, `getObservador()` y `cerrarContenedorSeguro()` al terminar o fallar.
+- **`core/EntornoDBA.java`**
+  - Sustituye `getTipoEntorno()` / `iniciar(challengeId)` por un ciclo multi-agente basado en `getRoleCode()`: `configurar(reto, cliente)` + `iniciarNuevoRun()` (lo usa Santa) o `vincularRun(runId)` (lo usan Buscador y Rudolph).
+  - Envía siempre el `agentTypeId` del rol en sensores y acciones, añade sobrecarga `enviarAccion(actionCode, request)` devolviendo `AccionResultado` (usando `ejecutarAccionSegura`) y expone `consultarEstadoActual()`.
 
-### Qué se ha añadido y cómo funciona ahora
+### `grid/entorno/`
 
-* **Flujo acordado entre agentes:**
-  * **Santa ↔ Buscador (`santa-mision-<intento>`):** FIPA Contract Net (`CFP` → `PROPOSE` → `ACCEPT_PROPOSAL` / `REJECT_PROPOSAL`), con hasta 5 reintentos automáticos si falla el sorteo de validación (`retry=true`). La despedida final `HoHoHo!` viaja directa sin envoltorio.
-  * **Buscador ↔ Elfo (`elfo-traduccion`):** FIPA Request con confirmación previa (`REQUEST` → `AGREE` → `INFORM`, o `NOT_UNDERSTOOD` si el formato es inválido).
-  * **Buscador ↔ Rudolph (`rudolph-objetivos`):** intercambio directo en formato clave-valor (`Start runId=...`, `REINDEER id=... x=... y=...`, `Arrived objectiveId=...`, `CABIN ...`) sin traducción.
-* **Piezas creadas:**
-  * `NombresAgentes`: nombres locales JADE (`santa`, `buscador`, `rudolph`, `elfo`) y creación de `AID`.
-  * `LenguajeSanta`: envuelve, valida y traduce en ambos sentidos entre `Bro <cuerpo> En Plan`, `Rakas Joulupukki <cuerpo> Kiitos` y `Hyvää joulua <cuerpo> Nähdään pian` respetando mayúsculas, tildes y el cuerpo íntegro.
-  * `ObjetivoMensaje` y `ProtocoloRescate`: formato/parseo legible clave-valor de cuerpos y objetivos.
-  * `MensajeroACL`: centraliza `enviar`, `responder` (`createReply()`), recepción filtrada por `conversation-id` y envío automático al panel de chat de `ObservadorRescate`.
-  * `ProtocoloTest`: pruebas unitarias en `src/test` que validan traducciones, errores de formato y parseo de objetivos.
+- **`grid/entorno/EntornoGrid.java`**
+  - Cambia `getTipoEntorno()` por `getRoleCode()` (`"PRINCIPAL"`) y añade `vincularRun(String runId)` y `tieneSensorEnergia()`.
+  - Elimina `leerObjetivo()` (en P3 el objetivo ya no viene de un sensor de la API, sino de Rudolph por FIPA).
+  - `mover(DireccionGrid)` pasa a devolver `AccionResultado` en vez de `boolean`.
 
----
+### `grid/modelo/`
 
-## 4. Adaptación de `core/` y navegación `grid/`
+- **`grid/modelo/VistaGrid.java`**
+  - Añade campos de estado de misión al record: `tipoObjetivo` (`TipoObjetivo`), `idObjetivo`, `renosRecogidos`, `fase` y `runId` (manteniendo constructor de compatibilidad).
 
-Se ha preparado la base común multiagente y se ha optimizado la navegación para varios destinos y mapas grandes.
+### `grid/agente/`
 
-### Qué ha cambiado y cómo funciona ahora
-
-* **`core/` (`ConfiguracionAgente`, `EntornoDBA`, `AgenteBaseDBA`):**
-  * `ConfiguracionAgente` pasa el `RetoInfo` descubierto una sola vez, el cliente HTTP, el observador UI y el flag de cierre por argumentos JADE.
-  * `AgenteBaseDBA` sirve de base común para los 4 agentes (prepara `MensajeroACL` y `ObservadorRescate`, con `EntornoDBA` opcional para el Elfo) y solo cierra el contenedor en el coordinador.
-  * `EntornoDBA` separa `iniciarNuevoRun()` (Santa) de `vincularRun(runId)` (Buscador/Rudolph), usa `ejecutarAccionSegura` con `agentTypeId` y devuelve `AccionResultado` completo sin lanzar excepciones al rechazarse una acción.
-* **`grid/entorno/EntornoGrid`:** eliminado `grid.target`, trabaja con rol `PRINCIPAL`, hace opcional `grid.energy` (y si el servidor devuelve `UNLIMITED`, lo recuerda para ese `runId` ahorrando consultas HTTP en cada paso).
-* **Navegación (`EstrategiaHibridaGrid`, `BusquedaGrid`, `MapaGrid`):**
-  * `reiniciarParaNuevoObjetivo()` limpia rodeos, fronteras y las pisadas del objetivo actual (`visitadasEnObjetivo`) manteniendo intacto `MapaGrid` para poder cruzar huellas de renos previos sin rodeos falsos.
-  * Sustituido Bug0 por **Bug2 inteligente** con avance directo pegado a la línea M (`inicioObjetivo → objetivo`), despegue del muro al cruzar la línea M o tener vía libre más cerca de la meta (`!avance.equals(rumbo.opuesta())`), y elección de lado priorizando no pisar huellas previas, menor distancia al reno y sondeo en `MapaGrid` sin falsos positivos.
-  * `BusquedaGrid.explorarBFS(..., maxPasos)` poda el BFS según la energía restante: lanza un atajo inicial sin desvío (`Atajo conocido · BFS`) solo al cambiar de objetivo, sale limpiamente de modo frontera al alcanzarla y aplica un límite progresivo de rodeo (`80 → 240 → 720 → …`, tope `4096`) para saltar por BFS a fronteras pegadas a muro (`esFronteraDeMuro`) si un muro gigante aleja demasiado al agente, evitando rellenar espacio vacío en L invertidas.
-  * `MapaGrid.leerObstaculosConocidos(...)` reconstruye localmente los bumpers cuando las 4 vecinas ya están confirmadas y `MapaGrid.vista(...)` expone los campos de rescate para la UI.
-* **`EstrategiaRescateTest`:** batería en `src/test` que prueba multiobjetivo con mapa persistente, cruce de pisadas previas, bloque cuadrado, trampa en U profunda, despegue con vía libre en muro largo, elección de lado sin falso positivo, corte progresivo en muro asimétrico gigante, muro en L invertida sin rellenar el interior, atajo inicial BFS sin desvío, reconstrucción local de bumpers, rendimiento en `400×400` y `EntornoGrid`.
-
----
-
-## 5. Arranque y scripts (`Practica3.java`, `run_P3.sh`, `cerrar_run.sh`)
-
-En P2 el lanzador elegía entre Termostato y Grid para un único agente. En P3 se ha adaptado todo para descubrir retos `RESCUE` y levantar el equipo de 4 agentes.
-
-### Qué ha cambiado y cómo funciona ahora
-
-* **`Practica3.java`:**
-  * Admite los modos **`consola`** (`[challengeId]`), **`gui`** (`[challengeId]`, usando `SesionVisorGrid.abrirConLanzador`), **`secuencia`** / **`secuencia-gui`** (ejecutan seguidos los retos `20, 21 y 22`) y **`listar`** (muestra retos `RESCUE` compatibles y los `agentTypeId` de sus roles), o menú interactivo si no se pasan argumentos.
-  * `lanzarEquipoRescate(...)` arranca los agentes en orden seguro (`elfo` → `rudolph` → `buscador` → `santa`) para que nadie pierda el `CFP` inicial de Santa.
-* **`run_P3.sh` y `cerrar_run.sh`:**
-  * Apuntan a `P3/Practica3` y `grupo101.practica3.Practica3` (y a la ruta `.env` de P3), con soporte directo para reto único o secuencia `20, 21 y 22`.
-  * `run_P3.sh --test` compila y ejecuta todas las pruebas locales (`ApiLayerTest`, `ProtocoloTest`, `EstrategiaRescateTest`, `RescateIntegracionTest`).
-
----
-
-## 6. Los 4 agentes JADE y prueba de integración
-
-Se han implementado los cuatro agentes con máquinas de estados `switch-case` y su prueba completa en JADE.
-
-### Qué se ha añadido y cómo funciona ahora
-
-* **Elfo traductor (`elfo/`: `AgenteElfo`, `TraduccionElfoBehaviour`):**
-  * Sin conexión a DBA Lab; atiende `elfo-traduccion` mediante `REQUEST` → `AGREE` → `INFORM` (o `NOT_UNDERSTOOD` si el formato es inválido) y cierra con `CANCEL FIN`.
-* **Santa Claus (`santa/`: `EntornoSanta`, `AgenteSanta`, `MisionSantaBehaviour`):**
-  * Recluta por Contract Net (`CFP` → `PROPOSE` → `ACCEPT_PROPOSAL` / `REJECT_PROPOSAL` con hasta 5 reintentos), crea el run (`POST /runs`), ejecuta `grid.rescue.validate` y comprueba la entrega final (`grid.rescue.deliver`) respondiendo directamente `HoHoHo!`.
-* **Rudolph (`rudolph/`: `EntornoRudolph`, `AgenteRudolph`, `GuiaRudolphBehaviour`):**
-  * Recibe `Start runId=...` (`FIRST`) y cada `Arrived objectiveId=...` (`CONFIRM`), respondiendo `AGREE` y `INFORM` con las coordenadas leídas de `grid.rescue.objective` para los 8 renos y la cabaña.
-* **Buscador (`grid/agente/`: `AgenteGrid`, `NavegacionGridBehaviour`):**
-  * Coordina la oferta con Santa (vía Elfo), pide los destinos a Rudolph, navega reutilizando `MapaGrid`, reduce HTTP sincronizando `position`/`energy` al inicio de cada tramo y reutilizando bumpers conocidos, reserva 1 unidad de energía finita para entregar en la cabaña, limita el refresco UI en mapas grandes y cierra el run/agentes al finalizar.
-* **`RescateIntegracionTest`:**
-  * Ejecuta los 4 agentes en un contenedor JADE real contra un servidor HTTP mock completo: valida rechazo inicial + reintento automático, recogida en orden de los 8 renos, llegada a la cabaña, `HoHoHo!` directo y todas las reglas FIPA.
+- **`grid/agente/AgenteGrid.java`**
+  - Se adapta al nuevo ciclo de `AgenteBaseDBA` (`iniciarAgente()`), recibe `ConfiguracionAgente`, configura `EntornoGrid` sin iniciar el run por sí mismo y lanza `NavegacionGridBehaviour` esperando a Santa.
+- **`grid/agente/NavegacionGridBehaviour.java`**
+  - Pasa de `CyclicBehaviour` de un solo objetivo a `Behaviour` con máquina de estados completa del Buscador: espera `CFP` de Santa → traduce con Elfo → propone (`PROPOSE`) → recibe `runId` → pide primer objetivo a Rudolph → navega a cada uno de los 8 renos confirmando con Rudolph → navega a la cabaña → informa a Santa → espera `HoHoHo!` → envía `CANCEL` de cierre ordenado.
+  - Minimiza peticiones HTTP: lee `gps`, `bumper` y `energy` al inicio, luego mantiene posición y energía localmente tras cada `mover(...)` (solo re-consulta sensor si falta dato) y reconstruye obstáculos desde `MapaGrid.leerObstaculosConocidos(...)` cuando la celda ya se conoce.
+  - Reserva 1 punto de energía para que Santa pueda ejecutar `deliver` al llegar a la cabaña.
+- **`grid/agente/EstrategiaGrid.java`**
+  - Añade el método por defecto `reiniciarParaNuevoObjetivo()` para limpiar el estado interno al pasar de un reno al siguiente.
+- **`grid/agente/EstrategiaHibridaGrid.java`**
+  - Añade `reiniciarParaNuevoObjetivo()` y un conjunto `visitadasEnObjetivo` separado del historial global del mapa (para poder cruzar zonas ya exploradas en renos anteriores sin atascarse).
+  - Añade atajo inicial con BFS (`buscarAtajoInicialBFS`) y caché de ruta (`consumirPasoCacheado`) cuando ya existe un camino conocido sin rodeos al destino.
+  - Evoluciona Bug0 a un **Bug2 inteligente**: avance directo sobre la línea M (`elegirMejorEjeLineaM`), elección de lado de rodeo por prioridad (`visitadasEnObjetivo` → Manhattan → `sondearLadoEnMapa` → línea M), despegue automático del muro en cuanto hay camino libre hacia el objetivo y límite progresivo de rodeo (`80 → 240 → 720`) con escape por BFS priorizando puntas de muro (`esFronteraDeMuro`).
+- **`grid/agente/BusquedaGrid.java`**
+  - Añade `ResultadoBFS` (rutas + padres), `explorarBFS(origen, mapa, maxPasos)` con poda por energía restante y `calcularCaminoBFS(origen, destino, mapa)` con parada temprana para reconstruir rutas completas.
+- **`grid/agente/MapaGrid.java`**
+  - Añade `leerObstaculosConocidos(Posicion)` (para evitar llamadas redundantes al sensor `bumper`), `celdasConocidas()` y sobrecarga de `vista(...)` con los datos de misión (`tipoObjetivo`, `idObjetivo`, `renosRecogidos`, `fase`, `runId`).
 
 ---
 
-## 7. Memoria técnica
+## 2. Archivos reutilizados tal cual (sin cambios de lógica)
 
-* **Memoria técnica (`Memoria/`):** redactada y compilada en `Memoria/Memoria_P3.pdf` (`Memoria_P3.tex`, 5 caras con portada, índice, arquitectura, diagrama de secuencia TikZ ajustado al protocolo real y justificación de las decisiones de comunicación FIPA).
+Solo cambia la declaración de paquete (`com.mycompany.practica2modular` → `grupo101.practica3`):
+
+| Archivo | Qué hace |
+| :--- | :--- |
+| `grid/agente/ContactoGrid.java` | Record inmutable `(celda, direccionMuro)` para detectar ciclos al rodear obstáculos. |
+| `grid/agente/RutaGrid.java` | Record inmutable `(pasos, primerPaso)` devuelto por el BFS. |
+| `grid/entorno/GridParser.java` | Parsea los JSON de los sensores `gps`, `bumper` y `energy`. |
+| `grid/modelo/DireccionGrid.java` | Enum de las 4 direcciones cardinales (`NORTE`, `ESTE`, `SUR`, `OESTE`), giros y `actionCode`. |
+| `grid/modelo/Energia.java` | Record de energía restante y método `agotada()`. |
+| `grid/modelo/ObstaculosAdyacentes.java` | Record booleano de obstáculos en N, S, E, O. |
+| `grid/modelo/Posicion.java` | Record `(x, y)` con distancia Manhattan. |
+
+---
+
+## 3. Archivos nuevos en P3
+
+### `api/`, `core/` y `grid/modelo/`
+
+| Archivo | Qué hace |
+| :--- | :--- |
+| `api/DBALabException.java` | Excepción estructurada para errores HTTP/lógicos de DBA Lab (`statusCode`, `errorCode`, `rawBody`). |
+| `api/ParticipanteInfo.java` | Record con los datos de un rol del reto (`agentTypeId`, `roleCode`, sensores y acciones permitidas). |
+| `core/ConfiguracionAgente.java` | Record que pasa `RetoInfo`, `DBALabClient` compartido y observador a los 4 agentes al arrancar. |
+| `grid/modelo/TipoObjetivo.java` | Enum `NINGUNO`, `RENO`, `CABANA` para distinguir la fase del objetivo activo. |
+
+### `protocolo/`
+
+| Archivo | Qué hace |
+| :--- | :--- |
+| `protocolo/NombresAgentes.java` | Constantes con los nombres locales JADE (`buscador`, `santa`, `rudolph`, `elfo`). |
+| `protocolo/ProtocoloRescate.java` | Constantes de `conversation-id`, constructores y parsers de los mensajes del protocolo (`runId=...`, `REINDEER`, `CABIN`, `HoHoHo!`, etc.). |
+| `protocolo/LenguajeSanta.java` | Reglas de envoltorio y traducción entre habla Gen Z (`Bro ... En Plan`) y finlandés (`Hyvää joulua ... Nähdään pian` / `Rakas Joulupukki ... Kiitos`). |
+| `protocolo/MensajeroACL.java` | Fachada sobre `ACLMessage` de JADE para enviar, responder, filtrar/recibir y notificar trazas FIPA. |
+| `protocolo/ObjetivoMensaje.java` | Record que encapsula un destino enviado por Rudolph (`tipo`, `id`, `posicion`). |
+| `protocolo/EventoMensaje.java` | Record inmutable de un evento FIPA (emisor, receptor, performativa, conversación, contenido). |
+
+### `elfo/`
+
+| Archivo | Qué hace |
+| :--- | :--- |
+| `elfo/AgenteElfo.java` | Agente JADE traductor puro (sin conexión a DBA Lab). |
+| `elfo/TraduccionElfoBehaviour.java` | Atiende FIPA Request en `elfo-traduccion` (`REQUEST` → `AGREE` → `INFORM`, o `NOT_UNDERSTOOD`) usando `LenguajeSanta`. |
+
+### `santa/`
+
+| Archivo | Qué hace |
+| :--- | :--- |
+| `santa/AgenteSanta.java` | Agente JADE que coordina el reclutamiento y la entrega final con el rol `SANTA`. |
+| `santa/EntornoSanta.java` | Encapsula las acciones HTTP de Santa (`startRun`, `validate-candidate`, `deliver`) y el cierre del run. |
+| `santa/MisionSantaBehaviour.java` | Máquina de estados FIPA Contract Net: envía `CFP`, recibe `PROPOSE`, valida candidato (hasta 5 intentos), acepta/rechaza y al final confirma entrega con `HoHoHo!`. |
+
+### `rudolph/`
+
+| Archivo | Qué hace |
+| :--- | :--- |
+| `rudolph/AgenteRudolph.java` | Agente JADE que sirve la secuencia de objetivos con el rol `RUDOLPH`. |
+| `rudolph/EntornoRudolph.java` | Encapsula `next-objective` (`FIRST` / `CONFIRM`) y la lectura del sensor `objective` de Rudolph. |
+| `rudolph/GuiaRudolphBehaviour.java` | Atiende `rudolph-objetivos` (FIPA Request): `Start runId=...` devuelve el primer reno y cada `Arrived objectiveId=...` confirma y devuelve el siguiente reno o la cabaña final. |
+
+### `src/test/java/grupo101/practica3/`
+
+| Archivo | Qué hace |
+| :--- | :--- |
+| `api/ApiLayerTest.java` | Pruebas unitarias de `DBALabParser`, `RetoInfo`, `AccionResultado`, `ControlRun` y `DBALabException`. |
+| `protocolo/ProtocoloTest.java` | Pruebas unitarias de `LenguajeSanta` y `ProtocoloRescate`. |
+| `grid/EstrategiaRescateTest.java` | Pruebas unitarias de navegación (muros en U, L invertida, atajo BFS, poda por energía, re-visitas). |
+| `RescateIntegracionTest.java` | Simulación local de la integración multi-agente y el flujo completo de rescate. |
+
+---
+
+## 4. Archivos eliminados de P2
+
+- **Paquete `termostato/` completo:** se descartan `AgenteTermostato.java`, `ControlTermostatoBehaviour.java`, `EstrategiaTermostato.java`, `EntornoTermostato.java`, `TermostatoParser.java`, `LimitesTermostato.java`, `VistaTermostato.java` (y su UI `SesionVisorTermostato.java` / `VisorTermostato.java`), porque la P3 es exclusivamente el escenario de rescate en `GRID_2D`.
