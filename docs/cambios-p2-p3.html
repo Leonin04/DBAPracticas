@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cambios de la P2 a la P3 (estado actual)</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --border: #334155;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-soft: #fbbf24;
+      --code-bg: #0b1220;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 2.5rem 1.25rem;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, sans-serif;
+      line-height: 1.65;
+    }
+
+    main {
+      max-width: 880px;
+      margin: 0 auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 2.2rem 2.4rem;
+      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.35);
+    }
+
+    h1 {
+      margin-top: 0;
+      font-size: 1.9rem;
+      color: #f8fafc;
+      border-bottom: 2px solid var(--border);
+      padding-bottom: 0.6rem;
+    }
+
+    h2 {
+      margin-top: 2rem;
+      font-size: 1.35rem;
+      color: var(--accent);
+    }
+
+    h3 {
+      margin-top: 1.25rem;
+      font-size: 1.05rem;
+      color: var(--accent-soft);
+    }
+
+    p { margin: 0.75rem 0; }
+
+    ul {
+      padding-left: 1.35rem;
+      margin: 0.6rem 0 1rem;
+    }
+
+    li { margin: 0.45rem 0; }
+
+    hr {
+      border: 0;
+      border-top: 1px solid var(--border);
+      margin: 1.75rem 0;
+    }
+
+    code {
+      background: var(--code-bg);
+      color: #7dd3fc;
+      padding: 0.15rem 0.4rem;
+      border-radius: 5px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.9em;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 1rem 0 1.25rem;
+      font-size: 0.95rem;
+    }
+
+    th, td {
+      text-align: left;
+      vertical-align: top;
+      padding: 0.75rem 0.85rem;
+      border: 1px solid var(--border);
+    }
+
+    th {
+      background: #162136;
+      color: #f8fafc;
+      font-weight: 600;
+    }
+
+    tr:nth-child(even) td {
+      background: rgba(15, 23, 42, 0.35);
+    }
+
+    .intro {
+      color: var(--muted);
+      font-size: 1.02rem;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Cambios de la P2 a la P3 (estado actual)</h1>
+    <p class="intro">
+      Resumen breve de lo que se ha modificado hasta ahora al pasar de <code>Practica2Modular</code> (P2) a
+      <code>Practica3</code> (P3) y cómo funcionan las piezas nuevas.
+    </p>
+
+    <hr>
+
+    <h2>1. Estructura del proyecto</h2>
+    <ul>
+      <li>Nuevo proyecto Maven en <strong><code>Practica3/</code></strong> con paquete base <code>grupo101.practica3</code> (Java 21, Gson <code>2.11.0</code> y <code>jade.jar</code>).</li>
+      <li>Se ha copiado de la P2 todo lo reutilizable de <code>api/</code>, <code>core/</code> y <code>grid/</code> (se descarta <code>termostato/</code>).</li>
+      <li>Se han creado las carpetas para los nuevos componentes de P3: <code>santa/</code>, <code>rudolph/</code>, <code>elfo/</code> y <code>protocolo/</code>.</li>
+    </ul>
+
+    <hr>
+
+    <h2>2. Capa <code>api/</code> adaptada al rescate multiagente</h2>
+    <p>
+      En la P2 solo había un agente (<code>PRINCIPAL</code>) y un objetivo fijo. En la P3 tres agentes comparten
+      el mismo <code>runId</code> en DBA Lab (<code>SANTA</code>, <code>PRINCIPAL</code> y <code>RUDOLPH</code>).
+    </p>
+
+    <h3>Qué ha cambiado y cómo funciona ahora</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>Pieza</th>
+          <th>Cambio respecto a P2</th>
+          <th>Cómo funciona ahora</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>ParticipanteInfo</code> y <code>RetoInfo</code></td>
+          <td>Nuevo modelo de roles y <code>missionType</code>.</td>
+          <td>Al consultar <code>GET /challenges/{id}</code>, se lee <code>missionType</code> (<code>RESCUE</code>) y el listado <code>agents</code> para sacar el <code>agentTypeId</code> de <code>SANTA</code>, <code>PRINCIPAL</code> y <code>RUDOLPH</code>.</td>
+        </tr>
+        <tr>
+          <td><code>DBALabClient</code></td>
+          <td>Rutas por participante y campo <code>request</code> opcional.</td>
+          <td>Todas las acciones, sensores y consultas usan <code>/runs/{runId}/agents/{agentTypeId}/...</code>. Las acciones aceptan un <code>JsonObject request</code> opcional (necesario para <code>FIRST</code> y <code>CONFIRM</code> de Rudolph).</td>
+        </tr>
+        <tr>
+          <td><code>DBALabException</code> y <code>DBALabParser</code></td>
+          <td>Errores HTTP estructurados en lugar de <code>RuntimeException</code> genérico.</td>
+          <td>Parsea <code>code</code> y <code>message</code> del JSON de error para distinguir <code>RUN_BUSY</code>, <code>RUN_NOT_ACTIVE</code>, <code>RESULT_UNCONFIRMED</code>, <code>SENSOR_NOT_AVAILABLE</code>, etc.</td>
+        </tr>
+        <tr>
+          <td><code>ControlRun</code> y <code>AccionResultado</code></td>
+          <td>Campos extra (<code>remainingObjectives</code>, <code>actionId</code>, <code>input</code>).</td>
+          <td>Permiten comprobar si una acción sigue en <code>STARTED</code> y verificar si un registro del servidor corresponde a la petición enviada (<code>coincideEntrada</code>).</td>
+        </tr>
+        <tr>
+          <td><code>ejecutarAccionSegura</code> y <code>ejecutarPeticionIdempotente</code></td>
+          <td>Recuperación automática ante fallos transitorios y cortes de red.</td>
+          <td>Si recibe <code>409 RUN_BUSY</code>, espera brevemente y reintenta. En lecturas/sensores reintenta automáticamente cortes <em>keep-alive</em> (<code>EOFException</code>/<code>IOException</code>). Si recibe <code>503 RESULT_UNCONFIRMED</code> o cae la conexión durante una acción, consulta <code>GET /actions/last</code> para ese rol para no repetirla si ya se registró (y sondea <code>GET /actions/{actionId}</code> si sigue en <code>STARTED</code>).</td>
+        </tr>
+        <tr>
+          <td><code>ApiLayerTest</code></td>
+          <td>Nueva batería de pruebas en <code>src/test</code>.</td>
+          <td>Usa un servidor HTTP local en <code>localhost</code> y sockets TCP simulados para comprobar parseo, errores, reintentos, recuperación <code>503</code> y cortes <em>keep-alive</em> (<code>EOF</code>).</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <hr>
+
+    <h2>3. Nueva capa de protocolo FIPA (<code>protocolo/</code>)</h2>
+    <p>
+      En la P2 no había comunicación entre agentes. En la P3 se ha añadido el paquete <code>protocolo/</code>
+      para estructurar todos los mensajes ACL conforme a FIPA.
+    </p>
+
+    <h3>Qué se ha añadido y cómo funciona ahora</h3>
+    <ul>
+      <li>
+        <strong>Flujo acordado entre agentes:</strong>
+        <ul>
+          <li><strong>Santa ↔ Buscador (<code>santa-mision-&lt;intento&gt;</code>):</strong> FIPA Contract Net (<code>CFP</code> → <code>PROPOSE</code> → <code>ACCEPT_PROPOSAL</code> / <code>REJECT_PROPOSAL</code>), con hasta 5 reintentos automáticos si falla el sorteo de validación (<code>retry=true</code>). La despedida final <code>HoHoHo!</code> viaja directa sin envoltorio.</li>
+          <li><strong>Buscador ↔ Elfo (<code>elfo-traduccion</code>):</strong> FIPA Request con confirmación previa (<code>REQUEST</code> → <code>AGREE</code> → <code>INFORM</code>, o <code>NOT_UNDERSTOOD</code> si el formato es inválido).</li>
+          <li><strong>Buscador ↔ Rudolph (<code>rudolph-objetivos</code>):</strong> intercambio directo en formato clave-valor (<code>Start runId=...</code>, <code>REINDEER id=... x=... y=...</code>, <code>Arrived objectiveId=...</code>, <code>CABIN ...</code>) sin traducción.</li>
+        </ul>
+      </li>
+      <li>
+        <strong>Piezas creadas:</strong>
+        <ul>
+          <li><code>NombresAgentes</code>: nombres locales JADE (<code>santa</code>, <code>buscador</code>, <code>rudolph</code>, <code>elfo</code>) y creación de <code>AID</code>.</li>
+          <li><code>LenguajeSanta</code>: envuelve, valida y traduce en ambos sentidos entre <code>Bro &lt;cuerpo&gt; En Plan</code>, <code>Rakas Joulupukki &lt;cuerpo&gt; Kiitos</code> y <code>Hyvää joulua &lt;cuerpo&gt; Nähdään pian</code> respetando mayúsculas, tildes y el cuerpo íntegro.</li>
+          <li><code>ObjetivoMensaje</code> y <code>ProtocoloRescate</code>: formato/parseo legible clave-valor de cuerpos y objetivos.</li>
+          <li><code>MensajeroACL</code>: centraliza <code>enviar</code>, <code>responder</code> (<code>createReply()</code>), recepción filtrada por <code>conversation-id</code> y envío automático al panel de chat de <code>ObservadorRescate</code>.</li>
+          <li><code>ProtocoloTest</code>: pruebas unitarias en <code>src/test</code> que validan traducciones, errores de formato y parseo de objetivos.</li>
+        </ul>
+      </li>
+    </ul>
+
+    <hr>
+
+    <h2>4. Adaptación de <code>core/</code> y navegación <code>grid/</code></h2>
+    <p>
+      Se ha preparado la base común multiagente y se ha optimizado la navegación para varios destinos y mapas grandes.
+    </p>
+
+    <h3>Qué ha cambiado y cómo funciona ahora</h3>
+    <ul>
+      <li>
+        <strong><code>core/</code> (<code>ConfiguracionAgente</code>, <code>EntornoDBA</code>, <code>AgenteBaseDBA</code>):</strong>
+        <ul>
+          <li><code>ConfiguracionAgente</code> pasa el <code>RetoInfo</code> descubierto una sola vez, el cliente HTTP, el observador UI y el flag de cierre por argumentos JADE.</li>
+          <li><code>AgenteBaseDBA</code> sirve de base común para los 4 agentes (prepara <code>MensajeroACL</code> y <code>ObservadorRescate</code>, con <code>EntornoDBA</code> opcional para el Elfo) y solo cierra el contenedor en el coordinador.</li>
+          <li><code>EntornoDBA</code> separa <code>iniciarNuevoRun()</code> (Santa) de <code>vincularRun(runId)</code> (Buscador/Rudolph), usa <code>ejecutarAccionSegura</code> con <code>agentTypeId</code> y devuelve <code>AccionResultado</code> completo sin lanzar excepciones al rechazarse una acción.</li>
+        </ul>
+      </li>
+      <li><strong><code>grid/entorno/EntornoGrid</code>:</strong> eliminado <code>grid.target</code>, trabaja con rol <code>PRINCIPAL</code>, hace opcional <code>grid.energy</code> (y si el servidor devuelve <code>UNLIMITED</code>, lo recuerda para ese <code>runId</code> ahorrando consultas HTTP en cada paso).</li>
+      <li>
+        <strong>Navegación (<code>EstrategiaHibridaGrid</code>, <code>BusquedaGrid</code>, <code>MapaGrid</code>):</strong>
+        <ul>
+          <li><code>reiniciarParaNuevoObjetivo()</code> limpia rodeos, fronteras y las pisadas del objetivo actual (<code>visitadasEnObjetivo</code>) manteniendo intacto <code>MapaGrid</code> para poder cruzar huellas de renos previos sin rodeos falsos.</li>
+          <li>Sustituido Bug0 por <strong>Bug2 inteligente</strong> con avance directo pegado a la línea M (<code>inicioObjetivo → objetivo</code>), despegue del muro al cruzar la línea M o tener vía libre más cerca de la meta (<code>!avance.equals(rumbo.opuesta())</code>), y elección de lado priorizando no pisar huellas previas, menor distancia al reno y sondeo en <code>MapaGrid</code> sin falsos positivos.</li>
+          <li><code>BusquedaGrid.explorarBFS(..., maxPasos)</code> poda el BFS según la energía restante: lanza un atajo inicial sin desvío (<code>Atajo conocido · BFS</code>) solo al cambiar de objetivo, sale limpiamente de modo frontera al alcanzarla y aplica un límite progresivo de rodeo (<code>80 → 240 → 720 → …</code>, tope <code>4096</code>) para saltar por BFS a fronteras pegadas a muro (<code>esFronteraDeMuro</code>) si un muro gigante aleja demasiado al agente, evitando rellenar espacio vacío en L invertidas.</li>
+          <li><code>MapaGrid.leerObstaculosConocidos(...)</code> reconstruye localmente los bumpers cuando las 4 vecinas ya están confirmadas y <code>MapaGrid.vista(...)</code> expone los campos de rescate para la UI.</li>
+        </ul>
+      </li>
+      <li><strong><code>EstrategiaRescateTest</code>:</strong> batería en <code>src/test</code> que prueba multiobjetivo con mapa persistente, cruce de pisadas previas, bloque cuadrado, trampa en U profunda, despegue con vía libre en muro largo, elección de lado sin falso positivo, corte progresivo en muro asimétrico gigante, muro en L invertida sin rellenar el interior, atajo inicial BFS sin desvío, reconstrucción local de bumpers, rendimiento en <code>400×400</code> y <code>EntornoGrid</code>.</li>
+    </ul>
+
+    <hr>
+
+    <h2>5. Arranque y scripts (<code>Practica3.java</code>, <code>run_P3.sh</code>, <code>cerrar_run.sh</code>)</h2>
+    <p>
+      En P2 el lanzador elegía entre Termostato y Grid para un único agente. En P3 se ha adaptado todo
+      para descubrir retos <code>RESCUE</code> y levantar el equipo de 4 agentes.
+    </p>
+
+    <h3>Qué ha cambiado y cómo funciona ahora</h3>
+    <ul>
+      <li>
+        <strong><code>Practica3.java</code>:</strong>
+        <ul>
+          <li>Admite los modos <strong><code>consola</code></strong> (<code>[challengeId]</code>), <strong><code>gui</code></strong> (<code>[challengeId]</code>, usando <code>SesionVisorGrid.abrirConLanzador</code>), <strong><code>secuencia</code></strong> / <strong><code>secuencia-gui</code></strong> (ejecutan seguidos los retos <code>20, 21 y 22</code>) y <strong><code>listar</code></strong> (muestra retos <code>RESCUE</code> compatibles y los <code>agentTypeId</code> de sus roles), o menú interactivo si no se pasan argumentos.</li>
+          <li><code>lanzarEquipoRescate(...)</code> arranca los agentes en orden seguro (<code>elfo</code> → <code>rudolph</code> → <code>buscador</code> → <code>santa</code>) para que nadie pierda el <code>CFP</code> inicial de Santa.</li>
+        </ul>
+      </li>
+      <li>
+        <strong><code>run_P3.sh</code> y <code>cerrar_run.sh</code>:</strong>
+        <ul>
+          <li>Apuntan a <code>P3/Practica3</code> y <code>grupo101.practica3.Practica3</code> (y a la ruta <code>.env</code> de P3), con soporte directo para reto único o secuencia <code>20, 21 y 22</code>.</li>
+          <li><code>run_P3.sh --test</code> compila y ejecuta todas las pruebas locales (<code>ApiLayerTest</code>, <code>ProtocoloTest</code>, <code>EstrategiaRescateTest</code>, <code>RescateIntegracionTest</code>).</li>
+        </ul>
+      </li>
+    </ul>
+
+    <hr>
+
+    <h2>6. Los 4 agentes JADE y prueba de integración</h2>
+    <p>
+      Se han implementado los cuatro agentes con máquinas de estados <code>switch-case</code> y su prueba completa en JADE.
+    </p>
+
+    <h3>Qué se ha añadido y cómo funciona ahora</h3>
+    <ul>
+      <li>
+        <strong>Elfo traductor (<code>elfo/</code>: <code>AgenteElfo</code>, <code>TraduccionElfoBehaviour</code>):</strong>
+        sin conexión a DBA Lab; atiende <code>elfo-traduccion</code> mediante <code>REQUEST</code> → <code>AGREE</code> → <code>INFORM</code> (o <code>NOT_UNDERSTOOD</code> si el formato es inválido) y cierra con <code>CANCEL FIN</code>.
+      </li>
+      <li>
+        <strong>Santa Claus (<code>santa/</code>: <code>EntornoSanta</code>, <code>AgenteSanta</code>, <code>MisionSantaBehaviour</code>):</strong>
+        recluta por Contract Net (<code>CFP</code> → <code>PROPOSE</code> → <code>ACCEPT_PROPOSAL</code> / <code>REJECT_PROPOSAL</code> con hasta 5 reintentos), crea el run (<code>POST /runs</code>), ejecuta <code>grid.rescue.validate</code> y comprueba la entrega final (<code>grid.rescue.deliver</code>) respondiendo directamente <code>HoHoHo!</code>.
+      </li>
+      <li>
+        <strong>Rudolph (<code>rudolph/</code>: <code>EntornoRudolph</code>, <code>AgenteRudolph</code>, <code>GuiaRudolphBehaviour</code>):</strong>
+        recibe <code>Start runId=...</code> (<code>FIRST</code>) y cada <code>Arrived objectiveId=...</code> (<code>CONFIRM</code>), respondiendo <code>AGREE</code> y <code>INFORM</code> con las coordenadas leídas de <code>grid.rescue.objective</code> para los 8 renos y la cabaña.
+      </li>
+      <li>
+        <strong>Buscador (<code>grid/agente/</code>: <code>AgenteGrid</code>, <code>NavegacionGridBehaviour</code>):</strong>
+        coordina la oferta con Santa (vía Elfo), pide los destinos a Rudolph, navega reutilizando <code>MapaGrid</code>, reduce HTTP sincronizando <code>position</code>/<code>energy</code> al inicio de cada tramo y reutilizando bumpers conocidos, reserva 1 unidad de energía finita para entregar en la cabaña, limita el refresco UI en mapas grandes y cierra el run/agentes al finalizar.
+      </li>
+      <li>
+        <strong><code>RescateIntegracionTest</code>:</strong>
+        ejecuta los 4 agentes en un contenedor JADE real contra un servidor HTTP mock completo: valida rechazo inicial + reintento automático, recogida en orden de los 8 renos, llegada a la cabaña, <code>HoHoHo!</code> directo y todas las reglas FIPA.
+      </li>
+    </ul>
+
+    <hr>
+
+    <h2>7. Memoria y qué falta por hacer</h2>
+    <ul>
+      <li><strong>Memoria técnica (<code>Memoria/</code>):</strong> ya redactada y compilada en <code>Memoria/Memoria_P3.pdf</code> (<code>Memoria_P3.tex</code>, 5 caras con portada, índice, arquitectura, diagrama de secuencia TikZ y justificación del protocolo FIPA).</li>
+      <li>
+        <strong>Pendiente:</strong>
+        <ul>
+          <li>Ejecutar contra DBA Lab real (con la VPN de la UGR) y resolver los retos <code>M1</code>, <code>M2</code> y <code>M3</code>.</li>
+          <li>Preparar el vídeo de teoría.</li>
+        </ul>
+      </li>
+    </ul>
+  </main>
+</body>
+</html>
