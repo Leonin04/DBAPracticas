@@ -102,9 +102,6 @@ Se han implementado los cuatro agentes con máquinas de estados `switch-case` y 
 
 ---
 
-## 7. Memoria y qué falta por hacer
+## 7. Memoria técnica
 
-* **Memoria técnica (`Memoria/`):** ya redactada y compilada en `Memoria/Memoria_P3.pdf` (`Memoria_P3.tex`, 5 caras con portada, índice, arquitectura, diagrama de secuencia TikZ y justificación del protocolo FIPA).
-* **Pendiente:**
-  * Ejecutar contra DBA Lab real (con la VPN de la UGR) y resolver los retos `M1`, `M2` y `M3`.
-  * Preparar el vídeo de teoría.
+* **Memoria técnica (`Memoria/`):** redactada y compilada en `Memoria/Memoria_P3.pdf` (`Memoria_P3.tex`, 5 caras con portada, índice, arquitectura, diagrama de secuencia TikZ ajustado al protocolo real y justificación de las decisiones de comunicación FIPA).
