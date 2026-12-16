@@ -430,6 +430,167 @@
     .tok-num { color: var(--num); }
     .tok-cmt { color: var(--cmt); font-style: italic; }
     .tok-anno { color: var(--anno); }
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .btn-flow {
+      padding: 6px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--pine);
+      background: var(--pine);
+      color: var(--paper-elev);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.14s ease, border-color 0.14s ease;
+    }
+    .btn-flow:hover {
+      background: #143b2f;
+    }
+    .btn-flow.active {
+      background: var(--holly);
+      border-color: var(--holly);
+    }
+    .flow-panel {
+      display: none;
+      flex: 1;
+      overflow: auto;
+      padding: 22px 24px 40px;
+      background: #111916;
+      color: var(--ide-ink);
+    }
+    .flow-panel.visible {
+      display: block;
+    }
+    .code-viewport.hidden {
+      display: none;
+    }
+    .flow-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 18px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--ide-border);
+    }
+    .flow-header h2 {
+      margin: 0;
+      font-family: Georgia, "Palatino Linotype", serif;
+      font-size: 20px;
+      color: var(--str);
+    }
+    .flow-header p {
+      margin: 5px 0 0;
+      font-size: 13px;
+      color: var(--ide-muted);
+    }
+    .flow-chain {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-width: 780px;
+      margin: 0 auto;
+    }
+    .flow-arrow {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding-left: 24px;
+      font-size: 11.5px;
+      color: var(--ide-muted);
+    }
+    .flow-arrow::before {
+      content: "↓";
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--brass-bright);
+    }
+    .flow-step {
+      background: var(--ide-bar);
+      border: 1px solid var(--ide-border);
+      border-left: 4px solid var(--brass-bright);
+      border-radius: 8px;
+      padding: 13px 16px;
+      cursor: pointer;
+      transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+    }
+    .flow-step:hover {
+      background: #1e2d26;
+      border-color: var(--type);
+      transform: translateX(2px);
+    }
+    .flow-step-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 6px;
+    }
+    .flow-badge {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 2px 8px;
+      border-radius: 4px;
+      background: rgba(226, 174, 66, 0.16);
+      color: var(--brass-bright);
+    }
+    .flow-step.p1 { border-left-color: #7fd1ae; }
+    .flow-step.p1 .flow-badge { background: rgba(127, 209, 174, 0.15); color: #7fd1ae; }
+    .flow-step.p2 { border-left-color: #f2cf7e; }
+    .flow-step.p3 { border-left-color: #93c5fd; }
+    .flow-step.p3 .flow-badge { background: rgba(147, 197, 253, 0.15); color: #93c5fd; }
+    .flow-step.p4 { border-left-color: #f3a678; }
+    .flow-step.p4 .flow-badge { background: rgba(243, 166, 120, 0.16); color: #f3a678; }
+    .flow-step.p5 { border-left-color: #f08a7e; }
+    .flow-step.p5 .flow-badge { background: rgba(240, 138, 126, 0.16); color: #f08a7e; }
+    .flow-title {
+      font-size: 14.5px;
+      font-weight: 700;
+      color: var(--ide-ink);
+    }
+    .flow-mode {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      color: var(--ide-muted);
+    }
+    .flow-desc {
+      font-size: 13px;
+      line-height: 1.5;
+      color: #cbd8d0;
+    }
+    .flow-branches {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .flow-sub {
+      background: #141f1a;
+      border: 1px solid var(--ide-border);
+      border-radius: 6px;
+      padding: 9px 11px;
+      font-size: 12px;
+      line-height: 1.45;
+      color: #d6e2db;
+    }
+    .flow-sub strong {
+      color: var(--str);
+      display: block;
+      margin-bottom: 3px;
+    }
+    .flow-link-hint {
+      margin-top: 8px;
+      font-size: 11.5px;
+      color: var(--type);
+      font-weight: 600;
+    }
     @media (max-width: 960px) {
       html, body { overflow: auto; }
       .app { height: auto; }
@@ -458,8 +619,11 @@
         </div>
         <span class="pill">Grupo 101</span>
       </div>
-      <div class="hint">
-        Pasa el ratón (<strong>hover</strong>) sobre un subpunto para ver su código · <strong>Clic</strong> para fijarlo
+      <div class="header-right">
+        <div class="hint">
+          Pasa el ratón (<strong>hover</strong>) sobre un subpunto para ver su código · <strong>Clic</strong> para fijarlo
+        </div>
+        <button class="btn-flow" id="btnFlowToggle" type="button">Diagrama: orden de decisión</button>
       </div>
     </header>
 
@@ -481,6 +645,95 @@
           </div>
         </div>
         <div class="summary-banner" id="summaryBanner"></div>
+        <div class="flow-panel" id="flowPanel">
+          <div class="flow-header">
+            <div>
+              <h2>Orden de decisión de EstrategiaHibridaGrid</h2>
+              <p>Qué intenta primero el Buscador en cada paso de <code>decidirMovimiento(...)</code>. Haz clic en cualquier bloque para saltar directo a su código.</p>
+            </div>
+            <button class="btn-small" id="btnBackToCode" type="button">Volver al código</button>
+          </div>
+
+          <div class="flow-chain">
+            <div class="flow-step" data-jump-item="bfs-podado-atajo">
+              <div class="flow-step-top">
+                <span class="flow-badge">Filtro inicial</span>
+                <span class="flow-mode">distancia &gt; 0 &amp;&amp; distancia &lt;= energiaRestante</span>
+              </div>
+              <div class="flow-title">0. ¿Ya llegué o me quedé sin energía para llegar?</div>
+              <div class="flow-desc">Si la distancia Manhattan al objetivo es <code>0</code> o supera la energía restante, limpia la ruta cacheada y devuelve vacío. Si no, empieza la cascada de prioridades:</div>
+            </div>
+
+            <div class="flow-arrow">Sí cabe en energía · comprobando en orden estricto</div>
+
+            <div class="flow-step p1" data-jump-item="bfs-podado-atajo">
+              <div class="flow-step-top">
+                <span class="flow-badge">Prioridad 1</span>
+                <span class="flow-mode">Modo: "Ruta conocida · BFS"</span>
+              </div>
+              <div class="flow-title">1. ¿La celda destino ya es conocida como libre? (<code>mapa.esLibre(objetivo)</code>)</div>
+              <div class="flow-desc">Si ya exploramos la meta antes, usa <code>colaRuta</code> (o calcula una sola vez <code>BusquedaGrid.calcularCaminoBFS</code>) y va directo por el camino óptimo conocido, sin Bug2 ni fronteras.</div>
+              <div class="flow-link-hint">Ver en código → BusquedaGrid / pasoHaciaDestinoConocido</div>
+            </div>
+
+            <div class="flow-arrow">Si aún no conoce la meta (<code>!mapa.esLibre(objetivo)</code>)</div>
+
+            <div class="flow-step p2" data-jump-item="bfs-podado-atajo">
+              <div class="flow-step-top">
+                <span class="flow-badge">Prioridad 2 (solo al cambiar de objetivo)</span>
+                <span class="flow-mode">Modo: "Atajo conocido · BFS"</span>
+              </div>
+              <div class="flow-title">2. Atajo inicial sin desvío (<code>buscarAtajoInicialBFS</code>)</div>
+              <div class="flow-desc">En el primer paso hacia un nuevo reno o cabaña (si conoce ≥ 20 celdas), busca una frontera alcanzable que acerque al destino en ≥ 4 celdas con <code>pasos + distFrontera &lt;= distanciaActual</code>.</div>
+              <div class="flow-link-hint">Ver en código → buscarAtajoInicialBFS</div>
+            </div>
+
+            <div class="flow-arrow">Si no hay atajo inicial o ya dio el primer paso</div>
+
+            <div class="flow-step p3" data-jump-item="limite-rodeo-muro">
+              <div class="flow-step-top">
+                <span class="flow-badge">Prioridad 3</span>
+                <span class="flow-mode">Modo: "Exploración · BFS"</span>
+              </div>
+              <div class="flow-title">3. ¿Ya iba camino de una frontera activa? (<code>frontera != null</code>)</div>
+              <div class="flow-desc">Mientras esa celda siga siendo frontera, no hayamos llegado y quede energía para alcanzarla y llegar al objetivo, sigue consumiendo su ruta BFS cacheada.</div>
+              <div class="flow-link-hint">Ver en código → Navegación hacia frontera activa</div>
+            </div>
+
+            <div class="flow-arrow">Si no tiene frontera activa</div>
+
+            <div class="flow-step p4" data-jump-item="bug2-inteligente">
+              <div class="flow-step-top">
+                <span class="flow-badge">Prioridad 4 (núcleo por defecto)</span>
+                <span class="flow-mode">Modos: "Avance directo" / "Bug2 · mano izq/der"</span>
+              </div>
+              <div class="flow-title">4. Avance directo (Línea M) o Rodeo Bug2 inteligente (<code>decidirAvanceOBug2</code>)</div>
+              <div class="flow-branches">
+                <div class="flow-sub">
+                  <strong>A) Sin rodeo (<code>rumbo == null</code>)</strong>
+                  Si hay paso libre no pisado en este objetivo que reduzca Manhattan, avanza pegado a la Línea M (<code>elegirMejorEjeLineaM</code>). Si choca con muro, inicia Bug2 eligiendo el mejor lado (<code>prefiereGiroIzquierdo</code> + sondeo 24 celdas).
+                </div>
+                <div class="flow-sub">
+                  <strong>B) Rodeando muro (<code>rumbo != null</code>)</strong>
+                  Suelta el muro si mejora distancia y cruza la Línea M o tiene salida libre sin retroceder. Si supera <code>umbralRodeo</code> pasos sin mejorar (80 → 240 → 720…), corta el rodeo (<code>rodeoCortado = true</code>).
+                </div>
+              </div>
+              <div class="flow-link-hint">Ver en código → decidirAvanceOBug2 / iniciarRodeo</div>
+            </div>
+
+            <div class="flow-arrow">Solo si Bug2 se queda sin salida, entra en bucle o se corta el rodeo</div>
+
+            <div class="flow-step p5" data-jump-item="limite-rodeo-muro">
+              <div class="flow-step-top">
+                <span class="flow-badge">Prioridad 5 (respaldo BFS)</span>
+                <span class="flow-mode">Modo: "Exploración · BFS"</span>
+              </div>
+              <div class="flow-title">5. Búsqueda de la mejor frontera (<code>buscarMejorFrontera</code>)</div>
+              <div class="flow-desc">Lanza <code>BusquedaGrid.explorarBFS(actual, mapa, energia)</code> y escoge la frontera alcanzable de menor coste <code>pasos + distManhattan</code>, priorizando en 3 pasadas fronteras pegadas a muros (<code>esFronteraDeMuro</code>) para rodear por sus puntas y no barrer espacio vacío.</div>
+              <div class="flow-link-hint">Ver en código → buscarMejorFrontera / esFronteraDeMuro</div>
+            </div>
+          </div>
+        </div>
         <div class="code-viewport" id="codeViewport">
           <table class="code-table" id="codeTable"><tbody id="codeBody"></tbody></table>
         </div>
@@ -505,6 +758,9 @@
       const codeTable = document.getElementById("codeTable");
       const codeBody = document.getElementById("codeBody");
       const btnCenter = document.getElementById("btnCenter");
+      const btnFlowToggle = document.getElementById("btnFlowToggle");
+      const btnBackToCode = document.getElementById("btnBackToCode");
+      const flowPanel = document.getElementById("flowPanel");
 
       const renderedCache = new Map();
       const openBlocks = new Set();
@@ -580,6 +836,23 @@
         return ranges.map((r) => (r[0] === r[1] ? "L" + r[0] : "L" + r[0] + "–" + r[1])).join(", ");
       }
 
+      function setFlowVisible(visible) {
+        flowPanel.classList.toggle("visible", visible);
+        codeViewport.classList.toggle("hidden", visible);
+        btnFlowToggle.classList.toggle("active", visible);
+        btnFlowToggle.textContent = visible ? "Ver código" : "Diagrama: orden de decisión";
+      }
+
+      function findItemById(id) {
+        for (let b = 0; b < blocks.length; b++) {
+          const items = blocks[b].items;
+          for (let i = 0; i < items.length; i++) {
+            if (items[i].id === id) return { blockId: blocks[b].id, item: items[i] };
+          }
+        }
+        return null;
+      }
+
       function renderCodeTab(item, tabIdx) {
         currentTabIndex = tabIdx;
         const tab = item.tabs[tabIdx];
@@ -644,6 +917,7 @@
       function selectItem(item, fromClick) {
         if (fromClick) {
           pinnedItemId = pinnedItemId === item.id ? null : item.id;
+          setFlowVisible(false);
         }
         activeItem = item;
         document.querySelectorAll(".item").forEach((el) => {
@@ -751,9 +1025,25 @@
         renderSidebar(searchInput.value);
       });
       btnCenter.addEventListener("click", () => {
+        setFlowVisible(false);
         if (activeItem && activeItem.tabs[currentTabIndex]) {
           scrollToFirstHighlight(activeItem.tabs[currentTabIndex].ranges[0][0]);
         }
+      });
+      btnFlowToggle.addEventListener("click", () => {
+        setFlowVisible(!flowPanel.classList.contains("visible"));
+      });
+      btnBackToCode.addEventListener("click", () => setFlowVisible(false));
+      flowPanel.querySelectorAll("[data-jump-item]").forEach((card) => {
+        card.addEventListener("click", () => {
+          const found = findItemById(card.dataset.jumpItem);
+          if (found) {
+            openBlocks.add(found.blockId);
+            pinnedItemId = null;
+            renderSidebar(searchInput.value);
+            selectItem(found.item, true);
+          }
+        });
       });
 
       renderSidebar("");
