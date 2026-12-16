@@ -162,7 +162,7 @@ La Figura~\ref{fig:secuencia} muestra la interacción completa entre los cuatro 
 
     % Líneas de vida
     \foreach \x in {\xS, \xD, \xR, \xB, \xE} {
-        \draw[dashed, color=muted, line width=0.6pt] (\x, -0.35) -- (\x, -19.25);
+        \draw[dashed, color=muted, line width=0.6pt] (\x, -0.35) -- (\x, -19.35);
     }
 
     % BLOQUE 1: Contract Net + Validación
@@ -191,29 +191,30 @@ La Figura~\ref{fig:secuencia} muestra la interacción completa entre los cuatro 
     \draw[msg] (\xB, -7.80) -- (\xE, -7.80) node[lbl] {\texttt{REQUEST}: \emph{Hyvää joulua Accepted runId=X Nähdään pian}};
     \draw[reply] (\xE, -8.34) -- (\xB, -8.34) node[lbl] {\texttt{AGREE} + \texttt{INFORM}: \emph{Bro Accepted runId=X En Plan}};
 
-    % BLOQUE 2: Recogida de los 8 renos
-    \draw[draw=ugrgreen!75, rounded corners=2pt, line width=0.75pt] (3.15, -9.05) rectangle (12.85, -14.25);
-    \node[boxlbl] at (3.15, -9.05) {loop [8 renos $\cdot$ \texttt{rudolph-objetivos}]};
+    % BLOQUE 2: Inicio único con Rudolph + bucle de recogida de los 8 renos
+    \draw[msg] (\xB, -9.45) -- (\xR, -9.45) node[lbl] {\texttt{REQUEST}: \texttt{Start runId=X}};
+    \draw[reply] (\xR, -9.95) -- (\xB, -9.95) node[lbl] {\texttt{AGREE}: \texttt{OK}};
+    \draw[msg] (\xR, -10.45) -- (\xD, -10.45) node[lbl] {\texttt{next-objective(FIRST)} + \texttt{objective}};
+    \draw[reply] (\xR, -10.97) -- (\xB, -10.97) node[lbl] {\texttt{INFORM}: \texttt{REINDEER id=1 x=... y=...}};
 
-    \draw[msg] (\xB, -9.60) -- (\xR, -9.60) node[lbl] {\texttt{REQUEST}: \texttt{Start runId=X}};
-    \draw[reply] (\xR, -10.12) -- (\xB, -10.12) node[lbl] {\texttt{AGREE}: \texttt{OK}};
-    \draw[msg] (\xR, -10.66) -- (\xD, -10.66) node[lbl] {\texttt{next-objective(FIRST)} + \texttt{objective}};
-    \draw[reply] (\xR, -11.20) -- (\xB, -11.20) node[lbl] {\texttt{INFORM}: \texttt{REINDEER id=i x=... y=...}};
-    \draw[<->, thick, draw=slate] (\xB, -11.78) -- (\xD, -11.78) node[lbl, pos=0.52] {Navegación: \texttt{position}, \texttt{bumpers}, \texttt{energy}, \texttt{move.*}};
-    \draw[msg] (\xB, -12.34) -- (\xR, -12.34) node[lbl] {\texttt{REQUEST}: \texttt{Arrived objectiveId=i}};
-    \draw[reply] (\xR, -12.86) -- (\xB, -12.86) node[lbl] {\texttt{AGREE}: \texttt{OK}};
-    \draw[msg] (\xR, -13.40) -- (\xD, -13.40) node[lbl] {\texttt{next-objective(CONFIRM)} + \texttt{objective}};
-    \draw[reply] (\xR, -13.94) -- (\xB, -13.94) node[lbl] {\texttt{INFORM}: \texttt{REINDEER(i+1)} / \texttt{CABIN id=9 x=... y=...}};
+    \draw[draw=ugrgreen!75, rounded corners=2pt, line width=0.75pt] (3.15, -11.30) rectangle (12.85, -14.55);
+    \node[boxlbl] at (3.15, -11.30) {loop [$i = 1..8$ $\cdot$ \texttt{rudolph-objetivos}]};
+
+    \draw[<->, thick, draw=slate] (\xB, -12.08) -- (\xD, -12.08) node[lbl, pos=0.52] {Navegación: \texttt{position}, \texttt{bumpers}, \texttt{energy}, \texttt{move.*}};
+    \draw[msg] (\xB, -12.62) -- (\xR, -12.62) node[lbl] {\texttt{REQUEST}: \texttt{Arrived objectiveId=i}};
+    \draw[reply] (\xR, -13.12) -- (\xB, -13.12) node[lbl] {\texttt{AGREE}: \texttt{OK}};
+    \draw[msg] (\xR, -13.66) -- (\xD, -13.66) node[lbl] {\texttt{next-objective(CONFIRM)} + \texttt{objective}};
+    \draw[reply] (\xR, -14.22) -- (\xB, -14.22) node[lbl] {\texttt{INFORM}: \texttt{REINDEER(i+1)} / \texttt{CABIN id=9 x=... y=...}};
 
     % BLOQUE 3: Entrega final y cierre ordenado
-    \draw[<->, thick, draw=slate] (\xB, -14.78) -- (\xD, -14.78) node[lbl, pos=0.52] {Navegar a cabaña (manteniendo energía finita $> 0$)};
-    \draw[msg] (\xB, -15.34) -- (\xE, -15.34) node[lbl] {\texttt{REQUEST}: \emph{Bro Delivered. En Plan}};
-    \draw[reply] (\xE, -15.90) -- (\xB, -15.90) node[lbl] {\texttt{AGREE} + \texttt{INFORM}: \emph{Rakas Joulupukki Delivered. Kiitos}};
-    \draw[msg] (\xB, -16.46) -- (\xS, -16.46) node[lbl, pos=0.48] {\texttt{INFORM}: \emph{Rakas Joulupukki Delivered. Kiitos}};
-    \draw[msg] (\xS, -17.04) -- (\xD, -17.04) node[lbl, align=center] {\texttt{grid.rescue.deliver}\\[-1pt]$\rightarrow$ \texttt{SUCCEEDED (RESCUE\_DELIVERED)}};
-    \draw[reply] (\xS, -17.64) -- (\xB, -17.64) node[lbl, pos=0.52] {\texttt{INFORM}: \texttt{HoHoHo!} \emph{(directo, sin Elfo)}};
-    \draw[msg] (\xB, -18.22) -- (\xR, -18.22) node[lbl] {\texttt{CANCEL}: \texttt{FIN}};
-    \draw[msg] (\xB, -18.80) -- (\xE, -18.80) node[lbl] {\texttt{CANCEL}: \texttt{FIN}};
+    \draw[<->, thick, draw=slate] (\xB, -15.05) -- (\xD, -15.05) node[lbl, pos=0.52] {Navegar a cabaña (manteniendo energía finita $> 0$)};
+    \draw[msg] (\xB, -15.60) -- (\xE, -15.60) node[lbl] {\texttt{REQUEST}: \emph{Bro Delivered. En Plan}};
+    \draw[reply] (\xE, -16.15) -- (\xB, -16.15) node[lbl] {\texttt{AGREE} + \texttt{INFORM}: \emph{Rakas Joulupukki Delivered. Kiitos}};
+    \draw[msg] (\xB, -16.70) -- (\xS, -16.70) node[lbl, pos=0.48] {\texttt{INFORM}: \emph{Rakas Joulupukki Delivered. Kiitos}};
+    \draw[msg] (\xS, -17.28) -- (\xD, -17.28) node[lbl, align=center] {\texttt{grid.rescue.deliver}\\[-1pt]$\rightarrow$ \texttt{SUCCEEDED (RESCUE\_DELIVERED)}};
+    \draw[reply] (\xS, -17.88) -- (\xB, -17.88) node[lbl, pos=0.52] {\texttt{INFORM}: \texttt{HoHoHo!} \emph{(directo, sin Elfo)}};
+    \draw[msg] (\xB, -18.44) -- (\xR, -18.44) node[lbl] {\texttt{CANCEL}: \texttt{FIN}};
+    \draw[msg] (\xB, -19.00) -- (\xE, -19.00) node[lbl] {\texttt{CANCEL}: \texttt{FIN}};
 \end{tikzpicture}
 \captionof{figure}{Diagrama de secuencia del protocolo FIPA y su sincronización con DBA Lab.}
 \label{fig:secuencia}
